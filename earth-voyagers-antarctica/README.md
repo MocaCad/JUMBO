@@ -14,6 +14,8 @@ The game opens on a little blocky Earth turning in space.
 
 - **Start** begins a new game on the region screen: one card per region (The Snow Areas, The Forest Areas, The Tropical Areas, The Desert Areas), with the next region peeking in from the side. Swipe, tap the arrows or use the arrow keys to look around, and press **Play** to set sail (the first time, you make your voyager first). Only The Snow Areas (Antarctica) is playable so far. Once you have played, **Continue** carries straight on from your save, and **Start again** opens the region screen for a brand-new voyage (it asks before wiping your save). While you play, the **Menu** button pauses the game.
 
+  To add a region, add an entry to `REGIONS` at the top of the regions code in `game.js` (title, place, blurb, theme) and set `ready: true` with a `play` function once it can be played.
+
 Your progress is saved on your device. The story saves at checkpoints (the start, waking up in the snow, the ice slide and the Great Emperor's igloo). In the valley, your tasks, bag, map pins and where you are standing are saved every few seconds. If the page reloads, you carry on straight away.
 - **Wardrobe** changes your voyager's look, including accessories. Your look is remembered on that device. To change clothes mid-game, press Menu, then Wardrobe.
 - **Options** has graphics, sound effects, music, voices and the film look (grain and vignette).
@@ -51,12 +53,12 @@ A day lasts 10 real minutes, then night falls for 10 more, with a sunset and a s
 
 ## The market, pebbles and item uses
 
-Penguins pay in pebbles. You earn them by recycling trash at the barrel (2 each), selling things at any market stall, feeding or tickling penguins, giving them shells, and finishing quests. Everything in your bag does something:
+Penguins pay in pebbles. You earn them by recycling trash at the recycling bins (2 each), selling things at any market stall, feeding or tickling penguins, giving them shells, and finishing quests. Everything in your bag does something:
 
 | Item | What it does |
 |---|---|
 | Fish, silverfish, squid, krill | Eat it to warm up, or feed it to a penguin |
-| Bottle, can, bag, net | Recycle at the barrel for pebbles |
+| Bottle, can, bag, net | Recycle at the recycling bins for pebbles |
 | Rope + planks | Craft a sled (2 rope, 4 planks), then ride it to zoom over the snow |
 | Feather | Tickle a penguin |
 | Shell | Give it to a penguin, which gives you pebbles back |
@@ -71,9 +73,11 @@ At the market you can buy buffs that last a few minutes (Hot krill soup, Snow gr
 
 ## After the Elder's story
 
-When the Elder is done thanking you, he points you to a cabin: press **Sleep** at the bed. Something visits in the night. Next morning, wave to the Elder and go to see the chicks playing on the ice at the end of the big blue bay. The glacier is melting: meltwater pours off it, there are pools on the sea ice, and a sheet of sea ice has already cracked. While the chicks' parents tell you about it, the sheet breaks away and drifts off: an icequake. The shaking breaks a giant icicle off the glacier, and it falls across the ice like a wall, cutting the chicks off behind it, with a strip of open water in front. Two seconds later the parents turn to you for help. Grab the ice axes, jump the water and climb the wall. Lumps of ice break off the top of the icicle and tumble down at you: time slows down and a round button pops up for about ten seconds on the side you should dodge to. Hold Q to dodge left or E to dodge right (on a tablet, hold the button). Rest on top, climb down the far side, tie the chicks with rope and haul them up, then loosen the rope: they slide into the water and swim to their parents. Then watch what happens on the cliff top by the ice arch.
+When the Elder is done thanking you, he points you to a cabin: press **Sleep** at the bed. Something visits in the night. Next morning, wave to the Elder and go to see the chicks playing on the ice at the end of the big blue bay. The glacier is melting: meltwater pours off it, there are pools on the sea ice, and a sheet of sea ice has already cracked. While the chicks' parents tell you about it, the sheet breaks away and drifts off: an icequake. The shaking breaks a giant icicle off the glacier, and it falls across the ice like a wall, cutting the chicks off behind it, with a strip of open water in front. Two seconds later the parents turn to you for help. Grab the ice axes, jump the water and climb the wall. Lumps of ice break off the top of the icicle and tumble down at you: time slows down and a round button pops up for about ten seconds on the side you should dodge to. Hold Q to dodge left or E to dodge right (on a tablet, hold the button). Rest on top, climb down the far side, tie the chicks with rope and haul them up, then loosen the rope: they slide into the water and swim to their parents. Then watch what happens by the junk from the shipwreck, outside the ice arch.
 
-The valley also has a cave inside a rocky, snow-capped mountain (on the map), and the path where you chase the chicks runs through a canyon of icicles.
+The valley also has a cave inside a rocky, snow-capped mountain (on the map). Three treasure chests in its chamber hold pebbles, rope, planks, squid and a TEF pin; walk up to one and press **Open**. The path where you chase the chicks runs through a canyon of icicles.
+
+At the west end of the valley, past the small igloo, a road climbs through the hills to a closed gate. It leads to the next lands, which are coming soon.
 
 ## The TEF Station and its quests
 
@@ -113,7 +117,7 @@ The dialogue can be voiced, including the player's own answers when they play as
 | `lib/` | three.js r128 and its glTF loader, kept here so the game works offline |
 | `models/` | Snow and gravel blocks, wreck props and the old sailing ship, as glTF |
 | `credits.json` | The names (and logos) shown in Credits on the main menu |
-| `img/` | The Earth Foundation logos and the TEF globe (`globe-*.png`) used on the cape, chest prints, station, menus and screens |
+| `img/` | The Earth Foundation logos and the TEF globe (`globe-*.png`, in turquoise, cream, white and dark) used on the cape, chest prints, station, menus and screens |
 | `voice/` | Voice recordings for the dialogue (see `voice/README.md`) |
 | `audio/` | Music, such as the song for the secret party (see `audio/README.md`) |
 
