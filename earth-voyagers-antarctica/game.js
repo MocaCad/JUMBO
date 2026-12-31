@@ -18,7 +18,9 @@ const store={get(k){try{return localStorage.getItem(k);}catch(e){return null;}},
 const GFXQ=(new URLSearchParams(location.search).get('gfx')||'').toLowerCase(),GFXS=store.get('ev_gfx');
 const AUTOLOW=matchMedia('(pointer:coarse)').matches||/Android|Mobi|iPad|HarmonyOS|HUAWEI/i.test(navigator.userAgent)||(navigator.deviceMemory||8)<=4;
 const LITE=GFXQ?GFXQ==='low':GFXS?GFXS==='low':AUTOLOW;
-window.__gfx={lite:LITE,mode:GFXQ||GFXS||'auto',set(m){store.set('ev_gfx',m);}};
+// MID: a tablet or phone set to High. It keeps the lens, the shadows and the beams, but does the costly work in cheaper ways. (?gfx=mid shows it on any computer)
+const MID=!LITE&&(AUTOLOW||GFXQ==='mid'),EASY=LITE||MID;
+window.__gfx={lite:LITE,mid:MID,mode:GFXQ||GFXS||'auto',set(m){store.set('ev_gfx',m);}};
 // player settings from the Options menu (sound, music, voices, film look), kept on this device
 const MUSIC0=0.39;   // how loud the music is until somebody moves the slider
 const SET=Object.assign({sfx:1,blip:1,music:MUSIC0,voice:1,film:true},(()=>{try{return JSON.parse(store.get('ev_set')||'{}');}catch(e){return {};}})());SET.film=!!SET.film;   // (versions 43 to 45 saved a number here)
@@ -32,9 +34,17 @@ for(const opt of(LITE?[{antialias:false,powerPreference:'low-power'},{antialias:
 if(!renderer){store.set('ev_gfx','low');throw new Error('WEBGL|'+(lastErr&&lastErr.message||'no WebGL'));}
 addEventListener('pagehide',()=>{try{renderer.forceContextLoss();renderer.dispose();}catch(e){}});
 $('c').addEventListener('webglcontextlost',e=>{e.preventDefault();store.set('ev_gfx','low');showErr('LOST|The graphics chip ran out of memory and reset.');});
-renderer.setPixelRatio(LITE?1:Math.min(devicePixelRatio,1.5));
+renderer.setPixelRatio(LITE?1:Math.min(devicePixelRatio,MID?1.2:1.5));
 renderer.setSize(innerWidth,innerHeight);
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=LITE?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=EASY?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;
+// tablets and phones: a soft shadow edge from 9 weighed looks at the shadow map instead of 17, for every pixel on the screen
+if(EASY){const k='shadowmap_pars_fragment',s=THREE.ShaderChunk[k],a=s.indexOf('#if defined( SHADOWMAP_TYPE_PCF )'),b=s.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )');
+  if(a>0&&b>a)THREE.ShaderChunk[k]=s.slice(0,a)+`#if defined( SHADOWMAP_TYPE_PCF )
+   vec2 tx=1./shadowMapSize,uv=shadowCoord.xy*shadowMapSize,f=fract(uv);uv=(floor(uv)+.5)*tx;float z=shadowCoord.z;vec3 wx=vec3(1.-f.x,1.,f.x);
+   shadow=(dot(wx,vec3(texture2DCompare(shadowMap,uv-tx,z),texture2DCompare(shadowMap,uv+vec2(0.,-tx.y),z),texture2DCompare(shadowMap,uv+vec2(tx.x,-tx.y),z)))*(1.-f.y)
+    +dot(wx,vec3(texture2DCompare(shadowMap,uv-vec2(tx.x,0.),z),texture2DCompare(shadowMap,uv,z),texture2DCompare(shadowMap,uv+vec2(tx.x,0.),z)))
+    +dot(wx,vec3(texture2DCompare(shadowMap,uv+vec2(-tx.x,tx.y),z),texture2DCompare(shadowMap,uv+vec2(0.,tx.y),z),texture2DCompare(shadowMap,uv+tx,z)))*f.y)*.25;
+  `+s.slice(b);}
 // comic cel shading: every Lambert material in the game becomes a three-tone toon material
 const GRAD=(()=>{const d=new Uint8Array([66,70,84, 152,155,162, 246,244,240]);   // deeper shadows, brighter highlights (more contrast)
 const t=new THREE.DataTexture(d,3,1,THREE.RGBFormat);t.minFilter=t.magFilter=THREE.NearestFilter;t.generateMipmaps=false;t.needsUpdate=true;return t;})();
@@ -261,7 +271,7 @@ vec3 evGrade(vec3 c){if(evGrd<.5)return c;c*=mix(1.,evLk.x,evLk.y);
 // at every pixel. The blocks are small, so it looks almost the same, and it costs a fraction of the time on a tablet.
 THREE.ShaderChunk.fog_pars_vertex=`#ifdef USE_FOG
  varying float fogDepth;varying vec3 evW;uniform mat4 evCam;
- ${LITE?`varying vec4 evF;uniform vec3 fogColor;
+ ${EASY?`varying vec4 evF;uniform vec3 fogColor;
  #ifdef FOG_EXP2
   uniform float fogDensity;
  #else
@@ -274,7 +284,7 @@ THREE.ShaderChunk.fog_pars_vertex=`#ifdef USE_FOG
 #endif`;
 THREE.ShaderChunk.fog_vertex=`#ifdef USE_FOG
  fogDepth=-mvPosition.z;evW=(evCam*vec4(mvPosition.xyz,1.)).xyz;
- ${LITE?`{vec3 v=evW-evCam[3].xyz;float d=length(v);v/=max(d,.001);float f=0.;
+ ${EASY?`{vec3 v=evW-evCam[3].xyz;float d=length(v);v/=max(d,.001);float f=0.;
   #ifndef FOG_EXP2
    f=smoothstep(fogNear,fogFar,fogDepth);
   #endif
@@ -292,7 +302,7 @@ THREE.ShaderChunk.fog_vertex=`#ifdef USE_FOG
  #endif`:''}
 #endif`;
 THREE.ShaderChunk.fog_pars_fragment=EV_GRADE+`#ifdef USE_FOG
- uniform vec3 fogColor;varying float fogDepth;varying vec3 evW;uniform mat4 evCam;${LITE?'varying vec4 evF;':''}
+ uniform vec3 fogColor;varying float fogDepth;varying vec3 evW;uniform mat4 evCam;${EASY?'varying vec4 evF;':''}
  #ifdef FOG_EXP2
   uniform float fogDensity;
  #else
@@ -302,7 +312,7 @@ THREE.ShaderChunk.fog_pars_fragment=EV_GRADE+`#ifdef USE_FOG
  ${EV_SKYUV}
  vec3 evFogC(vec3 r){return mix(fogColor,evFogS,evFogK*pow(max(dot(r,evSunD),0.),5.));}
  #if defined(EV_GROUND)||defined(TOON)||defined(EV_ICE)
- ${LITE?'varying vec4 evM;':''}
+ ${EASY?'varying vec4 evM;':''}
  #endif
  vec3 evGust(vec3 c,vec3 r,float d){vec3 q=evCam[3].xyz+r*min(d,15.);float s=texture2D(evNoise,vec2(dot(q.xz,vec2(.8,.6))*.030-evT*.42,q.y*.09+dot(q.xz,vec2(-.6,.8))*.045)).r,s2=texture2D(evNoise,vec2(dot(q.xz,vec2(.8,.6))*.085-evT*.9,q.y*.21+3.7)).g;
   return mix(c,evFogC(r),evMist.w*smoothstep(2.,17.,d)*(.30+.62*smoothstep(.40,.72,s*.68+s2*.32)));}
@@ -314,7 +324,7 @@ THREE.ShaderChunk.fog_pars_fragment=EV_GRADE+`#ifdef USE_FOG
    f=max(f,evMist.w*smoothstep(2.,17.,d)*(.30+.62*smoothstep(.40,.72,s*.68+s2*.32)));}
   return mix(c,evFogC(r),f);}
 #endif`;
-THREE.ShaderChunk.fog_fragment=LITE?`#ifdef USE_FOG
+THREE.ShaderChunk.fog_fragment=EASY?`#ifdef USE_FOG
 {
  #ifdef EV_GROUND
   float evUp=dot(normal,(viewMatrix*vec4(0.,1.,0.,0.)).xyz);vec4 evK=texture2D(evBake,(evW.xz-evB.xy)*evB.zw);   // shade and lantern light for every spot: the ground is made of pieces too big to do it at their corners
@@ -400,9 +410,9 @@ evDef(BK.ice.mat,'EV_ICE');evDef(BK.iceD.mat,'EV_ICE');
 // (the same picture is what the water and the puddles mirror, so the aurora shows up in the bay)
 const SKYU={top:sky.material.uniforms.top,bot:sky.material.uniforms.bot,sunD:{value:new THREE.Vector3(-0.31,0.6,0.46).normalize()},sunC:{value:new THREE.Color(0xfff2d8)},sunK:{value:0.8},moonD:{value:new THREE.Vector3(-30,40,10).normalize()},moonK:{value:0},
   glow:{value:new THREE.Color(0xff9e72)},glowK:{value:0},cover:{value:0.28},cloudL:{value:new THREE.Color(0xffffff)},cloudD:{value:new THREE.Color(0x9db4cc)},aur:{value:0},flash:{value:0},wind:{value:0}};
-const PANO=(()=>{const W=LITE?512:1024,H=LITE?128:256,rt=new THREE.WebGLRenderTarget(W,H,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,format:THREE.RGBAFormat,depthBuffer:false,stencilBuffer:false});rt.texture.wrapS=THREE.RepeatWrapping;rt.texture.generateMipmaps=false;
+const PANO=(()=>{const W=LITE?512:MID?768:1024,H=LITE?128:MID?192:256,rt=new THREE.WebGLRenderTarget(W,H,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,format:THREE.RGBAFormat,depthBuffer:false,stencilBuffer:false});rt.texture.wrapS=THREE.RepeatWrapping;rt.texture.generateMipmaps=false;
   const m=new THREE.ShaderMaterial({fog:false,depthTest:false,depthWrite:false,uniforms:SKYU,vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader:`#define AN ${LITE?16:26}
+    fragmentShader:`#define AN ${EASY?16:26}
 uniform vec3 top,bot,sunD,sunC,glow,cloudL,cloudD;uniform float glowK,cover,aur,flash,wind,sunK,evT;uniform sampler2D evNoise;varying vec2 v;
 float h1(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 void main(){float el=pow(max(v.y-.004,0.)/.985,1.5)*1.5707963,az=(v.x-.5)*6.2831853;vec3 r=vec3(cos(az)*cos(el),sin(el),sin(az)*cos(el));
@@ -428,7 +438,7 @@ void main(){float el=pow(max(v.y-.004,0.)/.985,1.5)*1.5707963,az=(v.x-.5)*6.2831
    au+=col*rib*pt*ray*exp(-h*2.3)*smoothstep(0.,.06,h);}
   c+=(au*(11.5/float(AN))+vec3(.075,.016,.105)*smoothstep(0.,.5,r.y))*aur*smoothstep(.015,.16,r.y)*(1.-cv*.9);}
  gl_FragColor=vec4(c+(h1(v*911.+fract(evT))-.5)/255.,cv);}`});
-  const sc=new THREE.Scene(),q=new THREE.Mesh(new THREE.PlaneGeometry(2,2),m);q.frustumCulled=false;sc.add(q);EVU.evPano.value=rt.texture;return {rt,sc,cam:new THREE.OrthographicCamera(-1,1,1,-1,0,1),n:0,every:LITE?5:3,last:0};})();
+  const sc=new THREE.Scene(),q=new THREE.Mesh(new THREE.PlaneGeometry(2,2),m);q.frustumCulled=false;sc.add(q);EVU.evPano.value=rt.texture;return {rt,sc,cam:new THREE.OrthographicCamera(-1,1,1,-1,0,1),n:0,every:EASY?5:3,last:0};})();
 function paintSky(force){if(!force&&PANO.n++%PANO.every)return;renderer.setRenderTarget(PANO.rt);renderer.render(PANO.sc,PANO.cam);renderer.setRenderTarget(null);}
 sky.material=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:SKYU,vertexShader:'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader:EV_GRADE+EV_SKYUV+`uniform sampler2D evPano;uniform vec3 sunD,sunC,moonD;uniform float sunK,moonK;varying vec3 d;
@@ -444,7 +454,7 @@ const WATU={deep:{value:new THREE.Color(0x1f5a8a)},rain:{value:0},choppy:{value:
 const waterMat=new THREE.ShaderMaterial({fog:true,uniforms:Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog),WATU),
   vertexShader:'#include <fog_pars_vertex>\nvoid main(){vec4 mvPosition=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mvPosition;\n#include <fog_vertex>\n}',
   fragmentShader:`#include <fog_pars_fragment>
-#define RS ${LITE?7:15}
+#define RS ${LITE?7:MID?9:15}
 uniform vec3 deep;uniform float rain,choppy;uniform sampler2D evRip;uniform vec2 evHt;
 float hh(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*45758.5453);}
 vec2 drop(vec2 w,float s){vec2 g=floor(w),f=fract(w)-.5;float h=hh(g+s),t=fract(evT*.85+h);vec2 o=f-(vec2(hh(g+s+3.1),hh(g+s+7.7))-.5)*.5;float d=length(o),k=sin((d-t*.42)*46.)*smoothstep(.09,0.,abs(d-t*.42))*(1.-t);return o/max(d,.02)*k;}
@@ -1147,6 +1157,14 @@ const dark=c=>c===SIL?SIL:new THREE.Color(c).multiplyScalar(0.74).getHex();
 const OL=new THREE.MeshBasicMaterial({color:0x10131c,side:THREE.BackSide});const OLB=new THREE.MeshBasicMaterial({color:0x1a2232,side:THREE.BackSide});
 function outline(root,th=0.05){const list=[];root.traverse(m=>{if(m.isMesh&&m.geometry===BOX&&!m.userData.ol&&m.material!==OL){const s=m.scale;if(Math.min(s.x,s.y,s.z)>=0.09)list.push(m);}});
   list.forEach(m=>{const o=new THREE.Mesh(BOX,OL);o.userData.ol=1;o.position.copy(m.position);o.rotation.copy(m.rotation);o.scale.set(m.scale.x+th,m.scale.y+th,m.scale.z+th);o.visible=m.visible;m.parent.add(o);});}
+// leather: a little darker than cloth, and it catches the light
+const LEATH={};function leather(c){return LEATH[c]||(LEATH[c]=new THREE.MeshPhongMaterial({color:c,specular:0x2c2f37,shininess:16}));}
+// the keeper's watch on the left arm (p81c_watch). 0: none, 1: it is there but dark, 2: Teffy lives in it
+let armWatch=0,armOnly=false,roomDim=1;const WATCH={cv:null,tex:null,mat:null};
+function watchModel(par,y,z,w=0.33){const g=grp(par,0,y,z),K=0x2b2f3a,E=0x7c889b;box(g,w,0.15,0.37,K,0,0,-z);   // the strap goes all the way round the sleeve
+  box(g,0.36,0.36,0.09,E,0,0,0.03);box(g,0.31,0.31,0.05,0x0c0f16,0,0,0.065,false);for(const s of[-1,1]){box(g,0.05,0.05,0.10,0xb9c0cc,s*0.155,0.155,0.03,false);box(g,0.05,0.05,0.10,0xb9c0cc,s*0.155,-0.155,0.03,false);}box(g,0.05,0.10,0.05,0xf2c037,-0.20,0,0.03,false);
+  if(!WATCH.cv){const c=WATCH.cv=document.createElement('canvas');c.width=c.height=160;const x=c.getContext('2d');x.fillStyle='#071019';x.fillRect(0,0,160,160);WATCH.tex=new THREE.CanvasTexture(c);WATCH.tex.minFilter=THREE.LinearFilter;WATCH.tex.generateMipmaps=false;WATCH.mat=new THREE.MeshBasicMaterial({map:WATCH.tex,toneMapped:false,fog:false});}
+  const m=new THREE.Mesh(PLANE,WATCH.mat);m.scale.set(0.27,0.27,1);m.position.set(0,0,0.093);m.rotation.z=Math.PI;m.renderOrder=3;g.add(m);g.userData.scr=m;return g;}   // the picture stands the right way up for the one who wears it
 function buildPlayer(){
   while(pb.children.length)pb.remove(pb.children[0]);
   const sil=CFG.body==='hidden',C=c=>sil?SIL:c;
@@ -1156,15 +1174,24 @@ function buildPlayer(){
   for(const leg of[P.legL,P.legR]){box(leg,0.3,0.45,0.32,pants,0,-0.22,0);
     if(CFG.boots==='snow'){box(leg,0.36,0.26,0.46,bc,0,-0.48,0.05);box(leg,0.38,0.07,0.48,C(0x2a2d40),0,-0.6,0.05);box(leg,0.37,0.05,0.47,C(0xeef2f6),0,-0.36,0.05);}
     else if(CFG.boots==='wellies'){box(leg,0.35,0.46,0.42,bc,0,-0.4,0.04);box(leg,0.05,0.3,0.02,C(0xffffff),0.1,-0.36,0.255,false);}
+    else if(CFG.boots==='rugged'){const SO=C(0x1b1c22),LC=C(0xe8c98a),bl=sil?bc:leather(bc);   // high leather boots with laces, a steel toe and a sole that bites into the ice
+      box(leg,0.36,0.42,0.40,bl,0,-0.36,0.03);box(leg,0.38,0.20,0.52,bl,0,-0.50,0.08);box(leg,0.40,0.10,0.56,SO,0,-0.62,0.08);for(const z of[-0.12,0.06,0.24])box(leg,0.41,0.05,0.08,SO,0,-0.685,z,false);box(leg,0.36,0.12,0.10,C(0x8d95a3),0,-0.53,0.32,false);
+      box(leg,0.40,0.08,0.44,sil?bc:leather(dark(bc)),0,-0.17,0.03);for(let i=0;i<3;i++)box(leg,0.20,0.03,0.03,LC,0,-0.25-i*0.075,0.242,false);box(leg,0.10,0.07,0.04,C(0xc9d1dc),0.13,-0.17,0.255,false);}
     else{box(leg,0.38,0.3,0.46,bc,0,-0.47,0.05);box(leg,0.44,0.13,0.5,fur,0,-0.29,0.04);}}
   if(CFG.jacket==='parka'){box(bd,0.92,0.8,0.62,jc,0,1.0,0);box(bd,0.06,0.66,0.02,dark(jc),0,1.0,0.315,false);box(bd,0.97,0.11,0.66,fur,0,0.62,0);box(bd,0.22,0.14,0.02,dark(jc),-0.24,0.82,0.315,false);box(bd,0.22,0.14,0.02,dark(jc),0.24,0.82,0.315,false);}
   else if(CFG.jacket==='puffer'){box(bd,1.0,0.28,0.7,jc,0,0.74,0);box(bd,0.93,0.27,0.64,dark(jc),0,1.0,0);box(bd,1.0,0.28,0.7,jc,0,1.26,0);box(bd,0.72,0.14,0.52,dark(jc),0,1.43,0);}
   else if(CFG.jacket==='sweater'){box(bd,0.94,0.86,0.64,jc,0,0.98,0);box(bd,0.97,0.12,0.67,dark(jc),0,0.6,0);box(bd,0.6,0.1,0.52,dark(jc),0,1.43,0);}
+  else if(CFG.jacket==='leather'){const L=sil?jc:leather(jc),D=sil?jc:leather(dark(jc)),ZP=C(0xcfd6e0);   // a biker's jacket: a slanted zip, a wide collar, straps on the shoulders and a belt
+    box(bd,0.94,0.80,0.64,L,0,1.0,0);box(bd,0.97,0.13,0.67,D,0,0.63,0);box(bd,0.16,0.10,0.03,ZP,0.10,0.63,0.345,false);
+    {const z=box(bd,0.035,0.70,0.02,ZP,-0.17,1.02,0.327,false);z.rotation.z=-0.16;const f=box(bd,0.20,0.36,0.03,D,-0.02,1.22,0.33,false);f.rotation.z=-0.42;const f2=box(bd,0.20,0.32,0.03,D,-0.32,1.22,0.33,false);f2.rotation.z=0.42;}
+    for(const q of[-1,1]){const z=box(bd,0.20,0.03,0.02,ZP,q*0.27,0.82,0.327,false);z.rotation.z=q*0.5;box(bd,0.24,0.05,0.30,D,q*0.33,1.42,0);box(bd,0.05,0.04,0.05,ZP,q*0.24,1.455,0,false);}
+    box(bd,0.80,0.16,0.16,D,0,1.46,-0.27);if(!sil)plane(bd,decal('cape'),0.50,0.50,0,1.03,-0.325,Math.PI);}   // the globe on the back
   else{box(bd,0.94,1.02,0.62,jc,0,0.92,0);[1.2,1.0,0.8].forEach(y=>box(bd,0.2,0.05,0.04,C(0xf1e3c2),0,y,0.33,false));box(bd,0.72,0.32,0.16,jc,0,1.28,-0.37);}
   const aw=CFG.jacket==='puffer'?0.32:0.26;
   P.armL=grp(bd,-0.6,1.32,0);P.armR=grp(bd,0.6,1.32,0);
-  for(const a of[P.armL,P.armR]){box(a,aw,0.58,0.3,jc,0,-0.27,0);box(a,0.28,0.2,0.32,mit,0,-0.64,0);}
-  const front={parka:0.312,puffer:0.352,duffle:0.312,sweater:0.322}[CFG.jacket];
+  for(const a of[P.armL,P.armR]){if(CFG.jacket==='leather'){box(a,aw,0.58,0.3,sil?jc:leather(jc),0,-0.27,0);box(a,aw+0.03,0.09,0.33,sil?jc:leather(dark(jc)),0,-0.50,0,false);box(a,aw+0.02,0.05,0.32,sil?jc:leather(dark(jc)),0,-0.12,0,false);}else box(a,aw,0.58,0.3,jc,0,-0.27,0);box(a,0.28,0.2,0.32,mit,0,-0.64,0);}
+  P.watch=armWatch?watchModel(P.armL,-0.43,0.16,aw+0.07):null;
+  const front={parka:0.312,puffer:0.352,duffle:0.312,sweater:0.322,leather:0.345}[CFG.jacket];
   const lum=c=>{const k=new THREE.Color(c);return 0.3*k.r+0.59*k.g+0.11*k.b;};
   if(!sil&&CFG.badge!=='none')plane(bd,decal(CFG.badge==='logo'?(lum(CLOTH[CFG.jacketC])>0.55?'logo_l':'logo_d'):CFG.badge),0.78,0.39,0,1.12,front+0.004);
   const hasA=k=>Array.isArray(CFG.acc)&&CFG.acc.includes(k);
@@ -1208,7 +1235,7 @@ function buildPlayer(){
   if(hasA('chain')){chainU(bd,0.3,1.44,1.16,front+0.03,GOLD,0.06);box(bd,0.16,0.16,0.04,GOLD,0,1.06,front+0.04,false);box(bd,0.07,0.07,0.02,C(0x2f8f53),0,1.06,front+0.065,false);}
   if(hasA('tag')){const lo=hasA('chain')?0.9:0.98;chainU(bd,0.24,1.44,lo+0.12,front+0.025,SILV,0.045);box(bd,0.15,0.22,0.03,SILV,0,lo,front+0.04,false);
     box(bd,0.09,0.02,0.01,C(0x7d8794),0,lo+0.04,front+0.06,false);box(bd,0.07,0.02,0.01,C(0x7d8794),0,lo-0.01,front+0.06,false);box(bd,0.09,0.02,0.01,C(0x7d8794),0,lo-0.06,front+0.06,false);}
-  if(hasA('watch')){box(P.armL,aw+0.04,0.09,0.34,C(0x2b2f3a),0,-0.5,0,false);box(P.armL,0.03,0.13,0.15,C(0x9fe3ff),-(aw/2+0.035),-0.5,0,false);box(P.armL,0.035,0.15,0.17,C(0x2b2f3a),-(aw/2+0.02),-0.5,0,false);}
+  if(hasA('watch')&&!armWatch){box(P.armL,aw+0.04,0.09,0.34,C(0x2b2f3a),0,-0.5,0,false);box(P.armL,0.03,0.13,0.15,C(0x9fe3ff),-(aw/2+0.035),-0.5,0,false);box(P.armL,0.035,0.15,0.17,C(0x2b2f3a),-(aw/2+0.02),-0.5,0,false);}
   if(hasA('shades')){for(const x of[-0.18,0.18]){box(h,0.27,0.2,0.03,DK2,x,0.0,0.397,false);if(!sil)box(h,0.07,0.035,0.01,C(0xffffff),x-0.06,0.05,0.414,false);}
     box(h,0.12,0.045,0.03,DK2,0,0.06,0.397,false);box(h,0.62,0.045,0.035,DK2,0,0.095,0.398,false);for(const x of[-0.42,0.42])box(h,0.035,0.045,0.42,DK2,x,0.07,0.2,false);}
   else if(hasA('specs')){const F=C(0x7a4a22);for(const x of[-0.18,0.18]){box(h,0.26,0.035,0.03,F,x,0.11,0.397,false);box(h,0.26,0.035,0.03,F,x,-0.11,0.397,false);box(h,0.035,0.22,0.03,F,x-0.115,0,0.397,false);box(h,0.035,0.22,0.03,F,x+0.115,0,0.397,false);
@@ -1282,11 +1309,11 @@ const OPTS=[
   {k:'hairC',l:'Hair colour',sw:HAIRC},
   {k:'hat',l:'Hat',v:[['chullo','Tassel hat'],['beanie','Bobble hat'],['flap','Ear-flap hat'],['muffs','Earmuffs'],['hood','Hood'],['none','No hat']]},
   {k:'hatC',l:'Hat colour',sw:CLOTH},
-  {k:'jacket',l:'Jacket',v:[['parka','Parka'],['sweater','Sweater'],['puffer','Puffer'],['duffle','Duffle coat']]},
+  {k:'jacket',l:'Jacket',v:[['parka','Parka'],['sweater','Sweater'],['puffer','Puffer'],['duffle','Duffle coat'],['leather','Leather jacket']]},
   {k:'badge',l:'Chest print',v:[['logo','TEF globe'],['tree','Globe + tree'],['heart','Globe + heart'],['none','Plain']]},
   {k:'cape',l:'Cape',v:[['tef','Globe cape'],['none','No cape']]},
   {k:'jacketC',l:'Jacket colour',sw:CLOTH},
-  {k:'boots',l:'Boots',v:[['snow','Snow boots'],['wellies','Wellies'],['fur','Fur boots']]},
+  {k:'boots',l:'Boots',v:[['snow','Snow boots'],['wellies','Wellies'],['fur','Fur boots'],['rugged','Rugged boots']]},
   {k:'bootsC',l:'Boot colour',sw:BOOTC},
   {k:'walk',l:'Walking style',v:[['playful','Playful'],['graceful','Graceful'],['steady','Steady']]},
   {k:'acc',l:'Accessories (pick any)',multi:[['shades','Sunglasses'],['specs','Round glasses'],['chain','Gold chain'],['tag','Dog tag'],['scarf','Scarf'],['bag','Backpack'],['watch','Watch']]}
@@ -1360,48 +1387,31 @@ function drawCapPortrait(kind,mo,bl){const key=kind+!!mo+!!bl;if(key===capPortKe
     r('#141821',9,6,46,5);r('#ffffff',10,2,44,6);r('#e6ebf2',10,6,44,1);r('#1f2d4f',8,9,48,5);r('#141821',12,14,40,2);r('#f2c14e',28,3,8,6);r('#a37a17',30,5,4,2);}); // cap
 }
 // ======================================================================
-// WORDS THAT ARE TYPED OUT, letter by letter, with a little voice for everybody who speaks. All the voices are made here, out of plain waves.
-// TALKV: f how high the voice is (Hz), w its colour (pulse: buzzy, tri: soft, saw: rough, bird: a chirp, bot: two notes at once, key: a typewriter key),
-// d how thin the buzz is, lp how muffled, m where the mouth rings, len how long a letter sounds, wob how much the pitch dances, sp how slowly he talks, v how loud
+// WORDS THAT ARE TYPED OUT, letter by letter, when somebody speaks: with the soft click of a keyboard, and the same click for everybody.
+// Signs, the logbook, the storyteller, and Teffy and Headquarters on the computer do not use it: Teffy types the way she always did, with her own voice.
 // ======================================================================
-const TALKV={
-  story:{w:'key',f:1500,lp:5200,m:0,len:.030,wob:.16,sp:.85,v:.085},      // the storyteller, the logbook and every sign: a typewriter
-  captain:{w:'pulse',d:.28,f:172,lp:1900,m:640,len:.062,wob:.13,sp:1,v:.13},
-  girl:{w:'pulse',d:.34,f:452,lp:3000,m:1050,len:.050,wob:.09,sp:.95,v:.10},boy:{w:'pulse',d:.30,f:318,lp:2600,m:860,len:.052,wob:.09,sp:.95,v:.11},you:{w:'tri',d:.5,f:384,lp:2600,m:950,len:.052,wob:.09,sp:.95,v:.12},
-  friend:{w:'pulse',d:.4,f:268,lp:2300,m:760,len:.050,wob:.20,sp:.8,v:.11},
-  elder:{w:'tri',d:.5,f:138,lp:1150,m:430,len:.082,wob:.07,sp:1.3,v:.17},giant:{w:'saw',d:.5,f:74,lp:720,m:250,len:.120,wob:.05,sp:1.65,v:.21},
-  fin:{w:'pulse',d:.16,f:296,lp:3200,m:1300,len:.046,wob:.15,sp:.88,v:.09},bram:{w:'saw',d:.5,f:118,lp:1300,m:520,len:.066,wob:.10,sp:1.1,v:.15},nora:{w:'tri',d:.5,f:520,lp:3400,m:1150,len:.050,wob:.12,sp:.95,v:.12},
-  father:{w:'pulse',d:.42,f:204,lp:1700,m:600,len:.060,wob:.09,sp:1.05,v:.13},mother:{w:'tri',d:.5,f:412,lp:2500,m:900,len:.056,wob:.11,sp:1.02,v:.13},
-  bear:{w:'saw',d:.5,f:92,lp:850,m:330,len:.100,wob:.08,sp:1.3,v:.19},bird:{w:'bird',d:.5,f:930,lp:6000,m:0,len:.044,wob:.22,sp:.8,v:.075},
-  station:{w:'bot',d:.5,f:560,lp:4200,m:1500,len:.046,wob:.06,sp:.85,v:.075},hq:{w:'pulse',d:.5,f:236,lp:1500,m:1250,len:.052,wob:.10,sp:.95,v:.11}};
-const TW={b:{},t:0,until:0,bot:false},TSR=24000,youVoice=()=>CFG.body==='girl'?'girl':CFG.body==='boy'?'boy':'you',voiceOf=k=>TALKV[k]?k:k==='you?'?youVoice():'story';
-// one letter of a voice, made once and kept
-function blipMake(V){const n=V.len*TSR|0,a=new Float32Array(n),k=1-Math.exp(-2*Math.PI*V.lp/TSR);let p=0,q=0,l1=0,l2=0,r1=0,r2=0,sum=0,top=1e-6;
-  const w0=2*Math.PI*V.m/TSR,R=.975,c1=2*R*Math.cos(w0),c2=-R*R;
-  for(let i=0;i<n;i++){const t=i/TSR,u=i/n;let x;
-    if(V.w==='key'){const e=Math.exp(-t*420);x=(Math.random()*2-1)*e*1.4+Math.sin(2*Math.PI*V.f*t)*Math.exp(-t*190)*.55+Math.sin(2*Math.PI*V.f*.41*t)*Math.exp(-t*120)*.5;}
-    else{const bend=V.w==='bird'?1+.35*Math.sin(Math.PI*u):1+.05*(1-u);p+=V.f*bend/TSR;p-=Math.floor(p);q+=V.f*1.5/TSR;q-=Math.floor(q);
-      x=V.w==='tri'?4*Math.abs(p-.5)-1:V.w==='saw'?2*p-1:V.w==='bird'?Math.sin(2*Math.PI*p):V.w==='bot'?(p<.5?.6:-.6)+(q<.25?.5:-.2):p<V.d?1-V.d:-V.d;}
-    l1+=(x-l1)*k;l2+=(l1-l2)*k;let y=l2;if(V.m){const r=(l2*(1-R)*2+c1*r1+c2*r2);r2=r1;r1=r;y=l2*.7+r*.9;}   // a mouth: one note rings louder than the rest
-    a[i]=y*Math.min(1,t/.0035)*Math.min(1,(V.len-t)/(V.len*.45));}
-  for(const v of a){sum+=v*v;top=Math.max(top,Math.abs(v));}const g=Math.min(.95/top,.3/Math.sqrt(sum/n+1e-9));for(let i=0;i<n;i++)a[i]*=g;return a;}
-function blipBuf(k){if(TW.b[k])return TW.b[k];const a=blipMake(TALKV[k]),b=ac.createBuffer(1,a.length,TSR);b.copyToChannel(a,0);return TW.b[k]=b;}
-// the same letter always has the same pitch, so a word has its own little tune
-function blip(k,ch){if(!ac||ac.state!=='running'||SET.sfx<=0||!SET.blip)return;const now=performance.now(),V=TALKV[k];if(now-TW.t<Math.max(52,V.len*820))return;if(voiceOn()||ROBO.u||(TW.bot&&dOpen))return;TW.t=now;   // silent when a real recording (or the station's own voice) is speaking
-  try{const s=ac.createBufferSource(),g=ac.createGain(),c=ch.toLowerCase().charCodeAt(0);s.buffer=blipBuf(k);s.playbackRate.value=1+V.wob*(((c*7)%11)/10-.5)*(V.w==='key'?1+Math.random():1);g.gain.value=V.v*1.5*(V.w==='key'?.75+Math.random()*.5:1);s.connect(g).connect(acOut());s.start();}catch(e){}}
+const TSLOW={elder:1.15,giant:1.35},TPLAIN={station:1,hq:1,board:1,story:1};   // who takes his time, and who is not typed this way
+const TW={b:[],t:0,until:0,n:0},TSR=24000;
+// one key: the click of the cap (a few thousandths of a second of noise) and the small thud under it. Six of them, all a little different, made once
+function keyMake(q){const n=.055*TSR|0,a=new Float32Array(n),f=250+q*34,c=2300+((q*7)%6)*260;let l=0,h=0,m=1e-6;for(let i=0;i<n;i++){const t=i/TSR,x=Math.random()*2-1;l+=(x-l)*.62;h+=(l-h)*.18;
+    const cl=(l-h)*Math.exp(-t*620)+.55*(l-h)*Math.exp(-Math.abs(t-.021)*900);a[i]=(cl*1.1+.30*Math.sin(2*Math.PI*c*t)*Math.exp(-t*520)+.55*Math.sin(2*Math.PI*f*t)*Math.exp(-t*150))*Math.min(1,i/6)*Math.min(1,(n-i)/80);}
+  for(const v of a)m=Math.max(m,Math.abs(v));for(let i=0;i<n;i++)a[i]*=.9/m;return a;}
+function keyTick(space){if(!ac||ac.state!=='running'||SET.sfx<=0||!SET.blip)return;const now=performance.now();if(now-TW.t<46||voiceOn()||ROBO.u)return;TW.t=now;   // quiet while a real recording speaks
+  try{const q=TW.n=(TW.n+1+(Math.random()*4|0))%6;if(!TW.b[q]||TW.ac!==ac){if(TW.ac!==ac){TW.b=[];TW.ac=ac;}const d=keyMake(q),b=ac.createBuffer(1,d.length,TSR);b.copyToChannel(d,0);TW.b[q]=b;}
+    const s=ac.createBufferSource(),g=ac.createGain();s.buffer=TW.b[q];s.playbackRate.value=(space?.8:1)*(.95+Math.random()*.1);g.gain.value=(space?.16:.13)*(.7+Math.random()*.5);s.connect(g).connect(acOut());s.start();}catch(e){}}
 // typeIn(box, words, {who, max, done}) types the words into the box. The letters that are still to come keep their place, so no line ever jumps.
 // max: be ready within that many milliseconds. Returns {fin: show everything now, stop: forget it, ms: how long it takes}
-function typeIn(el,text,o={}){if(el._tw)el._tw.stop();const k=voiceOf(o.who),V=TALKV[k],n=text.length,at=[];let t=0;
-  for(let i=0;i<n;i++){at.push(t);const c=text[i],nx=text[i+1],per=30*V.sp;t+=per;if(nx===undefined)break;   // a short breath at a comma, a longer one at the end of a sentence
+function typeIn(el,text,o={}){if(el._tw)el._tw.stop();const plain=!!TPLAIN[o.who],n=text.length,at=[],per=plain?11:30*(TSLOW[o.who]||1);let t=0;
+  for(let i=0;i<n;i++){at.push(t);const c=text[i],nx=text[i+1];t+=per;if(nx===undefined||plain)continue;   // a short breath at a comma, a longer one at the end of a sentence
     if((c===','||c===';'||c===':')&&nx===' ')t+=130;else if(/[.!?\u2026]/.test(c))t+=nx===' '||nx==='"'?250:nx==='.'?70:0;else if(c==='-'&&i&&/[a-z]/i.test(nx)&&text[i-1].toLowerCase()===nx.toLowerCase())t+=110;}   // W-wait
   if(o.max&&t>o.max){const q=o.max/t;for(let i=0;i<n;i++)at[i]*=q;t=o.max;}
   const T={ms:t,on:true};let iv=0;const end=()=>{clearInterval(iv);T.on=false;if(el._tw===T)el._tw=null;};
   T.stop=()=>{end();};T.fin=()=>{if(!T.on)return;end();el.textContent=text;o.done&&o.done();};
   if(reduce||!n){T.ms=0;el.textContent=text;o.done&&setTimeout(o.done,0);T.on=false;return T;}
-  const a=document.createElement('span'),cur=document.createElement('i'),b=document.createElement('span');cur.className='twc';b.className='twr';b.textContent=text;el.textContent='';el.append(a,cur,b);el._tw=T;
-  if(k!=='story')TW.until=performance.now()+t+300;const t0=performance.now();let i=0;
+  const a=document.createElement('span'),cur=document.createElement('i'),b=document.createElement('span');if(!plain)cur.className='twc';b.className='twr';b.textContent=text;el.textContent='';el.append(a,cur,b);el._tw=T;
+  if(!plain)TW.until=performance.now()+t+300;const t0=performance.now();let i=0;
   iv=setInterval(()=>{const now=performance.now()-t0,j=i;while(i<n&&at[i]<=now)i++;   // by the clock, so a slow tablet catches up
-    if(i===j)return;a.textContent=text.slice(0,i);b.textContent=text.slice(i);const c=text[i-1];if(/[\p{L}\p{N}]/u.test(c))blip(k,c);if(i>=n)T.fin();},15);
+    if(i===j)return;a.textContent=text.slice(0,i);b.textContent=text.slice(i);const c=text[i-1];if(!plain&&/[\p{L}\p{N} ]/u.test(c))keyTick(c===' ');if(i>=n)T.fin();},15);
   return T;}
 let capSayT=null,capSayTimer=null;
 function capSay(text,ms=3200,who='Captain',vid=null){if(vid)voice(vid);const el=$('capSay'),pt=$('capPortS');$('capSayTag').textContent=who;el.classList.add('on');el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');
@@ -1470,12 +1480,12 @@ function portPop(id){const e=$(id);e.classList.remove('pp');void e.offsetWidth;e
 // ---------- giant penguin who sits in the igloo's shadow ----------
 const GI={};const giant=grp(scene,IG.x-0.9,GY,IG.z),gb=grp(giant,0,0,0);giant.rotation.y=Math.PI/2;
 {const DK=0x161c2c;box(gb,3.2,2.9,2.7,DK,0,1.45,0);box(gb,2.2,2.1,0.08,0x8d939e,0,1.3,1.36,false);
-  for(const q of[-1,1]){const f=box(gb,0.3,2.0,1.0,DK,q*1.75,1.6,0);f.rotation.z=q*0.15;box(gb,0.8,0.2,1.0,0x2a2a30,q*0.7,0.1,1.1);}
+  GI.fl=[];for(const q of[-1,1]){const f=box(gb,0.3,2.0,1.0,DK,q*1.75,1.6,0);GI.fl.push(f);f.rotation.z=q*0.15;box(gb,0.8,0.2,1.0,0x2a2a30,q*0.7,0.1,1.1);}
   GI.head=grp(gb,0,3.2,0.1);box(GI.head,2.1,1.6,1.9,DK,0,0.4,0);
   for(const q of[-1,1]){box(GI.head,0.12,0.8,0.9,0x6b5420,q*1.06,0.2,0.1);const b=box(GI.head,0.62,0.14,0.06,0x3a4150,q*0.45,0.8,0.97,false);b.rotation.z=q*0.25;}
   GI.eyes=[-0.45,0.45].map(x=>{const e=grp(GI.head,x,0.55,0.96);const w=new THREE.Mesh(BOX,new THREE.MeshBasicMaterial({color:0xf2f5ff}));w.scale.set(0.36,0.22,0.04);e.add(w);box(e,0.12,0.14,0.04,0x05060a,0,0,0.02,false);return e;});
   box(GI.head,0.38,0.26,0.8,0x0e0f14,0,0.18,1.22);outline(gb,0.07);}
-let giantTalk=false,giantLook=0.6,giantLean=0;
+let giantTalk=false,giantLook=0.6,giantLean=0,elderYaw=null;
 
 // ======================================================================
 // THE COLONY: hundreds of instanced penguins, each with a job
@@ -1754,7 +1764,7 @@ const cloudTex=(()=>{const S=256,cv=document.createElement('canvas');cv.width=cv
   for(let i=0;i<46;i++){const gx=S*0.18+rnd()*S*0.64,gy=S*0.2+rnd()*S*0.6,r=30+rnd()*70,v=210+((rnd()*45)|0),g=x.createRadialGradient(gx,gy,0,gx,gy,r);
     g.addColorStop(0,`rgba(${v},${v+4},${v+10},.55)`);g.addColorStop(1,`rgba(${v},${v},${v},0)`);x.fillStyle=g;x.fillRect(0,0,S,S);}return new THREE.CanvasTexture(cv);})();
 const BLZ=new THREE.Group();BLZ.visible=false;scene.add(BLZ);
-for(let i=0,NB=LITE?66:96;i<NB;i++){const front=i<NB*0.45,m=new THREE.SpriteMaterial({map:cloudTex,transparent:true,depthWrite:false,opacity:front?0.95:0.85,color:new THREE.Color().setHSL(0.58,0.12,front?0.93:0.78+rnd()*0.08)});
+for(let i=0,NB=EASY?66:96;i<NB;i++){const front=i<NB*0.45,m=new THREE.SpriteMaterial({map:cloudTex,transparent:true,depthWrite:false,opacity:front?0.95:0.85,color:new THREE.Color().setHSL(0.58,0.12,front?0.93:0.78+rnd()*0.08)});
   const s=new THREE.Sprite(m);s.position.set(-150+rnd()*300,front?4+rnd()*44:20+rnd()*80,front?-rnd()*8:-8-rnd()*50);const w=front?36+rnd()*34:60+rnd()*50;s.scale.set(w,w*0.72,1);BLZ.add(s);}
 // it rolls in from the west, over the ice ridge: the hut is in its path, so the others are racing it
 let blzS=-150,blzOn=false,storm=0;BLZ.rotation.y=Math.PI/2;
@@ -2364,8 +2374,8 @@ function bars(on){document.body.classList.toggle('cine',on);}
 function fade(to,ms=400){const f=$('fade');f.style.transition=`opacity ${ms}ms`;f.style.opacity=to;}
 function flash(on){const f=$('flash');f.style.transition=on?'opacity .18s':'opacity 1.6s';f.style.opacity=on?1:0;}
 function areaTitle(t,sub){const a=$('area');a.querySelector('b').textContent=t;a.querySelector('span').textContent=sub;a.classList.remove('show');void a.offsetWidth;a.classList.add('show');}
-// who says it: '"..."' is the voyager, anything else is the storyteller, unless the third word says something else (see TALKV)
-let capT2=null;function caption(t,ms=3600,who){const c=$('caption');if(c._tw)c._tw.stop();if(t)typeIn(c,t,{who:who||(t[0]==='"'?'you?':'story'),max:ms*.55});else c.textContent='';c.style.opacity=t?1:0;clearTimeout(capT2);if(t)capT2=setTimeout(()=>c.style.opacity=0,ms);}
+// what somebody says ('"..."', or a third word that names him) is typed out. What the storyteller says is simply there
+let capT2=null;function caption(t,ms=3600,who){const c=$('caption');if(c._tw)c._tw.stop();if(t&&(who||t[0]==='"'))typeIn(c,t,{who:who||'you',max:ms*.55});else c.textContent=t||'';c.style.opacity=t?1:0;clearTimeout(capT2);if(t)capT2=setTimeout(()=>c.style.opacity=0,ms);}
 function rumbleSnd(len=1.8,vol=0.18){if(!ac)return;try{const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.type='sawtooth';o.frequency.setValueAtTime(38,t);o.frequency.linearRampToValueAtTime(24,t+len);g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+0.2);g.gain.exponentialRampToValueAtTime(0.0001,t+len);o.connect(g).connect(acOut());o.start(t);o.stop(t+len+0.1);}catch(e){}}
 function windSnd(len=8){if(!ac)return;try{const t=ac.currentTime,n=ac.createBufferSource(),b=ac.createBuffer(1,ac.sampleRate*len,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;n.buffer=b;
   const f=ac.createBiquadFilter();f.type='bandpass';f.frequency.setValueAtTime(400,t);f.frequency.linearRampToValueAtTime(900,t+len);f.Q.value=0.8;const g=ac.createGain();g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.14,t+len*0.7);g.gain.exponentialRampToValueAtTime(0.0001,t+len);
@@ -2396,9 +2406,9 @@ const FLOOK=(()=>{const C=h=>new THREE.Color(h),V=(x,y,z)=>new THREE.Vector3(x,y
     gold:L({...gold}),reveal:L({...gold,dir:[-.75,.30,.45],si:.85,ex:.56,v:[.48,.55,.85,.55]}),cave:L({...gold,si:.5,hi:.18,fn:4,ff:60,fog:0xffd9b0,bot:0xffd9b0,top:0xe8b48c,ex:1.05,v:[.5,.5,.72,.6]}),
     cold:L({...cold}),storm:L({...storm}),dusk:L({...gold,sunC:0xff7f58,si:.75,dir:[-.9,.30,.3],sky:0x5a6cc0,gnd:0x3a3f74,hi:.50,rim:0x86a0ff,ri:.4,fog:0x8d6f9c,fn:20,ff:420,top:0x172a5e,bot:0xe07d78,glow:0xff6a4a,cov:.5,ex:.80,warm:.2}),
     noir:L({...cold,sunC:0x7f9cd8,si:.34,dir:[-.4,.5,-.8],sky:0x3a5290,gnd:0x1a2444,hi:.34,rim:0x9ab4ff,ri:.6,fog:0x2a3a5c,fn:14,ff:190,top:0x0a1430,bot:0x3a4f7c,cov:.8,ex:.95,warm:0,sat:.8,v:[.5,.5,.62,.8]}),
-    grade:{ex:.78,warm:.15,sat:.94,v:[.5,.5,.8,.55]},night:{ex:1.25,warm:.1,sat:.88,v:[.5,.5,.75,.6]}};})();
+    grade:{ex:.78,warm:.15,sat:.94,v:[.5,.5,.8,.55]},night:{ex:1.25,warm:.1,sat:.88,v:[.5,.5,.75,.6]},lonely:{ex:.50,warm:-.1,sat:.80,v:[.5,.42,.62,.85]}};})();
 // which light each scene has: [step, light, seconds to change (0 = on the cut)]
-const FPLAN={intro:[[0,'sunset',0]],dock:[[0,'farewell',0],[3,'storm',3.2]],arch:[[0,'cave',0],[1,'cold',0],[3,'reveal',0]],slide:[[0,'gold',0]],igloo:[[0,'grade',0]],crack:[[0,'grade',0],[10,'cold',2.5]],top:[[0,'cold',0]],bear:[[0,'cold',0],[1,'noir',0],[8,'cold',0]],night:[[0,'night',0]],bed:[[0,'night',0]],wave:[[0,'gold',0]]};
+const FPLAN={intro:[[0,'sunset',0]],dock:[[0,'farewell',0],[3,'storm',3.2]],arch:[[0,'cave',0],[1,'cold',0],[3,'reveal',0]],slide:[[0,'gold',0]],igloo:[[0,'grade',0]],crack:[[0,'grade',0],[10,'cold',2.5]],top:[[0,'cold',0]],bear:[[0,'cold',0],[1,'noir',0],[8,'cold',0]],night:[[0,'night',0]],bed:[[0,'night',0],[4,'grade',0]],hall:[[0,'grade',0]],alone:[[0,'grade',0],[2,'lonely',0]],pack:[[0,'grade',0]],tada:[[0,'grade',0]],wave:[[0,'gold',0]]};
 // the sounds: [step, seconds into it, sound, how loud]. hush: the music holds its breath for that many seconds
 const FCUES={intro:[[0,.2,'swell',.55],[0,.5,'boom',.45]],
   dock:[[0,.3,'swell',.45],[3,.2,'gust',.55],[3,1.2,'braam',.75],[4,.1,'boom',.5],[4,1.8,'heart',.5],[5,.1,'heart',.7],[6,.2,'riser',.55],[6,2.75,'hush',.9],[7,.05,'slam',.8],[8,1.89,'boom',.65],[8,3.0,'heart',.6],[9,.1,'gust',.6],[9,.2,'whoosh',.7]],
@@ -2801,18 +2811,18 @@ let dFin=null,pMood=null,pMoodT=0,talkWith=null;
 function setPMood(m){pMood=m;pMoodT=1.8;if(m==='happy')pHappy=1.8;}
 function drawBoardPortrait(){const r=pctx('portE');r('#14301f',4,4,56,56);r('#2f8f53',6,6,52,52);r('#3a86ff',14,14,36,36);r('#5a8f3a',18,20,12,10);r('#5a8f3a',32,30,14,12);r('#5a8f3a',22,36,8,6);r('#ffffff',14,14,36,3);r('#ffffff',30,8,4,8);r('#8ce08c',34,6,10,6);r('#ffffff',10,50,44,6);r('#1f2d4f',12,51,6,4);r('#1f2d4f',20,51,6,4);r('#1f2d4f',28,51,6,4);}
 function drawPortrait(who,mood){if(who==='board'){drawBoardPortrait();return;}if(who==='station'){CRT.mood=mood||'neutral';drawStationPortrait();return;}if(who==='hq'){drawHQPortrait();return;}if(who==='bear'){drawBearPortrait();return;}if(who==='bird'){drawBirdPortrait();return;}if(who==='giant')drawGiantPortrait();else if(who==='elder')drawElderPortrait(mood||'neutral');else drawPenguinPortrait(who,mood||'neutral');}
-function show(id){const n=D[id];CRT.who=n.who;$('ch').innerHTML='';if(n.hop)elderHop=1.2;talkWith=n.who;
-  $('dlgTag').textContent=n.name||WHO[n.who];if((n.who==='station'||n.who==='hq')&&atComputer()){crtOpen();crtSay(id,n.t);}else{if(CRT.on)crtClose();voice(id);}
+function show(id){const n=D[id];CRT.who=n.who;CRT.nid=id;$('ch').innerHTML='';if(n.hop)elderHop=1.2;talkWith=n.who;
+  $('dlgTag').textContent=n.name||WHO[n.who];if((n.who==='station'||n.who==='hq')&&atComputer()&&!n.watch){crtOpen();crtSay(id,n.t);}else{if(CRT.on)crtClose();voice(id);}
   if(n.who==='giant'){giantTalk=true;}else if(n.who==='elder'){elderMood=(FEEL[id]||[n.e||'neutral'])[0];elderSad=elderMood==='sad'||elderMood==='worried';elderTalk=true;}else if(NPC[n.who]){NPC[n.who].talk=true;}
   // two feelings to a line: the face changes half-way through
-  const fe=FEEL[id]||[n.e,n.e];drawPortrait(n.who,fe[0]);clearTimeout(feelT);if(fe[1]!==fe[0])feelT=setTimeout(()=>{if(!dOpen||$('txt').textContent.slice(0,6)!==n.t.slice(0,6))return;drawPortrait(n.who,fe[1]);if(n.who==='elder')elderMood=fe[1];},reduce?0:n.t.length*16*(TALKV[voiceOf(n.who)].sp)+260);portPop('portE');$('portE').classList.remove('dim');$('portP').classList.add('hide');
-  TW.bot=(n.who==='station'||n.who==='hq')&&CRT.on&&SET.voice>0;dFin=typeText($('txt'),n.t,()=>{elderTalk=false;giantTalk=false;for(const k in NPC)NPC[k].talk=false;if(!n.noYou){drawPlayerPortrait(face||'neutral');$('portP').classList.remove('hide');$('portE').classList.add('dim');portPop('portP');}   // noYou: you aren't in this scene
+  const fe=FEEL[id]||[n.e,n.e];drawPortrait(n.who,fe[0]);clearTimeout(feelT);if(fe[1]!==fe[0])feelT=setTimeout(()=>{if(!dOpen||$('txt').textContent.slice(0,6)!==n.t.slice(0,6))return;drawPortrait(n.who,fe[1]);if(n.who==='elder')elderMood=fe[1];},reduce?0:n.t.length*(TPLAIN[n.who]?6:16*(TSLOW[n.who]||1))+260);portPop('portE');$('portE').classList.remove('dim');$('portP').classList.add('hide');
+  dFin=typeText($('txt'),n.t,()=>{elderTalk=false;giantTalk=false;for(const k in NPC)NPC[k].talk=false;if(!n.noYou){drawPlayerPortrait(face||'neutral');$('portP').classList.remove('hide');$('portE').classList.add('dim');portPop('portP');}   // noYou: you aren't in this scene
     n.c.forEach(([label,next,pe,act],ci)=>{const b=document.createElement('button');b.type='button';b.textContent=label;
       b.onpointerenter=b.onfocus=()=>{if(!n.noYou)drawPlayerPortrait(pe||'neutral');};
       b.onclick=e=>{e.stopPropagation();if(!feelPlayer(id+'_'+(ci+1),450)){setPMood(pe||'neutral');drawPlayerPortrait(pe||'neutral');}portPop('portP');$('ch').innerHTML='';if(act)act();
         const go=()=>{next?show(next):closeTalk();};
         // the voyager says their line out loud (if a recording is in the voice folder), then the conversation carries on
-        if(/^(Read |Close |Back to |Next$|Go on$)/.test(label))setTimeout(go,reduce?0:600);
+        if(/^(Read |Close |Back to |Next$|Go on$|Wave |Take )/.test(label))setTimeout(go,reduce?0:600);
         else pVoice(id+'_'+(ci+1),go,reduce?0:600,()=>{$('dlgTag').textContent='You';$('txt').textContent=label;});};
       $('ch').appendChild(b);});
     $('ch').firstChild.focus();},n.who||'story');}
@@ -3035,7 +3045,7 @@ const LEVELS=[['0','Off'],['0.5','Low'],['1','Full']],volText=()=>SET.music<=0?'
 $('mpB').addEventListener('input',e=>{const s=e.target;if(s.id!=='musVol')return;audioOn();SET.music=s.value/100;s.style.setProperty('--v',s.value+'%');$('musVolT').textContent=volText();s.setAttribute('aria-valuetext',volText());saveSet();applySet();musVol(.05);});
 function drawOptions(){const row=(k,l,opts)=>`<h4>${l}</h4><div class="row">`+opts.map(([v,t])=>`<button type="button" class="chip" data-set="${k}" data-v="${v}" aria-pressed="${String(SET[k])===v}">${t}</button>`).join('')+'</div>';
   panel('Options',`<h4>Graphics</h4><div class="row"><button type="button" class="chip" data-gfx="low" aria-pressed="${LITE}">Low (faster)</button><button type="button" class="chip" data-gfx="high" aria-pressed="${!LITE}">High (prettier)</button></div>`+
-    row('sfx','Sound effects',LEVELS)+row('blip','Talking sounds',[['1','On'],['0','Off']])+`<h4><label for="musVol">Music</label></h4><div class="volR"><input type="range" id="musVol" min="0" max="100" step="1" value="${Math.round(SET.music*100)}" style="--v:${Math.round(SET.music*100)}%" aria-valuetext="${volText()}"><output for="musVol" id="musVolT">${volText()}</output></div>`+'<div class="row"><button type="button" class="chip" data-maths="1">Hear the maths</button></div>'+row('voice','Voices',LEVELS)+row('chat','Chat when playing together',[['0','Off'],['1','Quick phrases only'],['2','Everyone’s messages']])+row('film','Film look (light, colour and grain)',[['true','On'],['false','Off']])+`<h4>Animations</h4><div class="row"><button type="button" class="chip" data-anim="on" aria-pressed="${!reduce}">On</button><button type="button" class="chip" data-anim="off" aria-pressed="${reduce}">Off</button></div>${devCalm?'<p class="sub">Your device asks for fewer animations.</p>':''}`+
+    row('sfx','Sound effects',LEVELS)+row('blip','Typing sound',[['1','On'],['0','Off']])+`<h4><label for="musVol">Music</label></h4><div class="volR"><input type="range" id="musVol" min="0" max="100" step="1" value="${Math.round(SET.music*100)}" style="--v:${Math.round(SET.music*100)}%" aria-valuetext="${volText()}"><output for="musVol" id="musVolT">${volText()}</output></div>`+'<div class="row"><button type="button" class="chip" data-maths="1">Hear the maths</button></div>'+row('voice','Voices',LEVELS)+row('chat','Chat when playing together',[['0','Off'],['1','Quick phrases only'],['2','Everyone’s messages']])+row('film','Film look (light, colour and grain)',[['true','On'],['false','Off']])+`<h4>Animations</h4><div class="row"><button type="button" class="chip" data-anim="on" aria-pressed="${!reduce}">On</button><button type="button" class="chip" data-anim="off" aria-pressed="${reduce}">Off</button></div>${devCalm?'<p class="sub">Your device asks for fewer animations.</p>':''}`+
     '<p class="sub">Voices play when your friends\' recordings are in the voice folder.</p>');}
 $('mpB').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.gfx){const want=b.dataset.gfx;if((want==='low')===LITE)return;const go=()=>{saveGame();window.__gfx.set(want);const u=new URL(location.href);u.searchParams.set('gfx',want);u.searchParams.delete('start');location.href=u.toString();};if(MENU.started)askBox('Changing the graphics reloads the game. You will carry on from your last save.',go,'Change it');else go();return;}
@@ -3248,7 +3258,7 @@ const PLACES=()=>{const st=ROOMS.find(R=>R.kind==='station'),q=trailPt(0);return
   ['TEF Field Station',st.door[0],st.door[1]],['The big blue bay',LAKE.meet.x+4,LAKE.meet.z],['Mountain cave',WX.cave.mouth[0],WX.cave.mouth[1]]];};
 function devTeleport(x,z){const p=player.position;p.set(x,standY(x,z)+(DEV.fly?2:0),z);lastLand.copy(p);camPos.set(p.x-Math.sin(camYaw)*5.4,p.y+4.3,p.z-Math.cos(camYaw)*5.4);toast('Teleported','You are at '+x.toFixed(0)+', '+z.toFixed(0),'feather');}
 const DEVCH1=[['start','The beginning'],['slide','The ice slide'],['igloo',"The Emperor's igloo"],['free','Free play']],
-  DEVCH2=[['night','Night in the cabin'],['morning','The next morning'],['bay','The bay: the melting ice'],['quake','The icequake'],['climb','Climbing the icicle'],['top','Top of the icicle'],['bear','The shadow on the cliff'],['computer','The Sleeping Computer'],['station','TEF Station quests']];
+  DEVCH2=[['night','Night in the cabin'],['morning','The next morning'],['bay','The bay: the melting ice'],['quake','The icequake'],['climb','Climbing the icicle'],['top','Top of the icicle'],['bear','The shadow on the cliff'],['computer','The Sleeping Computer'],['station','TEF Station quests'],['nine','Nine days'],['call','Headquarters calls'],['keeper','The Emperor and the watch'],['tada','Teffy in the watch'],['bye','Goodbye']];
 function devJump(k){if(!MENU.started&&stage!=='play'){MENU.started=true;toggleDev(false);if(k==='start')startIntro();else jumpTo(k);return;}
   const u=new URL(location.href);u.searchParams.set('start',k);location.href=u.toString();}
 // the panel is split into tabs, and every tab is just buttons
@@ -3495,7 +3505,7 @@ function youSay(key,o){if(!key||!SAYS[key])return;o=o||{};
   const [txt,mood]=SAYS[key],tok=++SAY.n;SAY.k=key;SAY.t=time;
   if(!feelPlayer(key,300+txt.length*22)){setPMood(mood);drawPlayerPortrait(mood);}const pc=$('youPortC').getContext('2d');pc.imageSmoothingEnabled=false;pc.clearRect(0,0,64,64);pc.drawImage($('portP'),0,0);
   const el=$('youSay'),pe=$('youSayTxt'),port=$('youPort');el.classList.add('on');el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');
-  if(SAY.typ)SAY.typ.stop();clearTimeout(SAY.hide);port.classList.add('talk');SAY.typ=typeIn(pe,txt,{who:'you?'});
+  if(SAY.typ)SAY.typ.stop();clearTimeout(SAY.hide);port.classList.add('talk');SAY.typ=typeIn(pe,txt,{who:'you'});
   pVoice(key,()=>{if(tok!==SAY.n)return;SAY.typ.fin();port.classList.remove('talk');SAY.hide=setTimeout(()=>{if(tok===SAY.n)hideYou();},1000);},Math.max(1300+txt.length*40,SAY.typ.ms+900));
   SAY.a=VOICE.a;}
 function hideYou(){if(SAY.typ)SAY.typ.stop();clearTimeout(SAY.hide);SAY.n++;const el=$('youSay');if(el)el.classList.remove('on');$('youPort')&&$('youPort').classList.remove('talk');
@@ -3533,7 +3543,7 @@ const QST={act:[],done:[],flags:{}};   // act: [{id,step,fixed:[],taken:[],home:
 const qById=id=>QUESTS.find(q=>q.id===id);
 const qAct=id=>QST.act.find(a=>a.id===id);
 function questsOpen(){return storyDone&&EPI.k>=5;}
-function nextQuest(){if(!awake())return null;return QUESTS.find(q=>!QST.done.includes(q.id)&&!qAct(q.id)&&(!q.after||QST.done.includes(q.after)))||null;}
+function nextQuest(){if(!awake())return null;return QUESTS.find(q=>!q.self&&!QST.done.includes(q.id)&&!qAct(q.id)&&(!q.after||QST.done.includes(q.after)))||null;}
 function aDone(a){const q=qById(a.id);return !!q&&a.step>=q.steps.length;}
 function questReady(){return questsOpen()&&(QST.act.some(aDone)||!!nextQuest());}
 // How far a "collect" step is. Only what you did for this quest counts: the part you picked up at its place, or the fish you caught since the step began.
@@ -3541,12 +3551,12 @@ function questReady(){return questsOpen()&&(QST.act.some(aDone)||!!nextQuest());
 function stepGot(s,a){return s.pick?(a.taken||[]).length:a.got||0;}
 function questCaught(id){if(!questsOpen())return;let hit=false;for(const a of [...QST.act]){const q=qById(a.id),s=q.steps[a.step];if(s&&s.do==='collect'&&!s.pick&&s.item===id&&stepGot(s,a)<s.n){a.got=(a.got||0)+1;hit=true;refreshQ();}}if(hit)questFound(id);}   // (endFish calls this for every catch)
 function questFound(id){if(FOUND[id]&&!QST.flags['got_'+id]){QST.flags['got_'+id]=true;qQueue(()=>foundShot(id,FOUND[id]));}}
-function stepText(q,a){const s=q.steps[a.step];if(!s)return 'go back to the TEF Station';
+function stepText(q,a){const s=q.steps[a.step];if(!s)return q.quiet?q.steps[q.steps.length-1].text:'go back to the TEF Station';
   if(s.do==='collect')return `${s.text} (${Math.min(stepGot(s,a),s.n)}/${s.n})`;
   if(s.do==='fix'&&s.spots.length>1)return `${s.text} (${(a.fixed||[]).length}/${s.spots.length})`;
   if(s.do==='herd'){const f=STRAYS.filter(c=>c.fol).length;return `${s.text} (${a.home||0}/${s.n})${f?`, ${f} following you`:''}`;}
   return s.text;}
-function questObj(){if(chapter!=='free')return null;const eo=epiObj();if(eo)return eo;if(questsOpen()&&!QST.act.length&&QUESTS.every(q=>QST.done.includes(q.id)))return 'More quests are coming soon to the TEF Station';const a=QST.act.find(x=>!aDone(x)&&qById(x.id).kind==='main')||QST.act.find(x=>!aDone(x))||QST.act[0];
+function questObj(){if(chapter!=='free')return null;const eo=epiObj();if(eo)return eo;if(questsOpen()&&!QST.act.length&&QUESTS.every(q=>q.self||QST.done.includes(q.id)))return QST.done.includes('watch')?'The Valley of the Beginning is coming soon':'Wait for news from Headquarters';const a=QST.act.find(x=>!aDone(x)&&qById(x.id).kind==='main')||QST.act.find(x=>!aDone(x))||QST.act[0];
   if(a){const q=qById(a.id);return `${q.title}: ${stepText(q,a)}`;}
   if(questsOpen()&&!awake())return 'Look inside the orange hut on stilts';if(questsOpen()&&nextQuest())return 'Teffy has a quest for you in the TEF Station';return null;}
 // ---------- the TEF computer: an old beige monitor inside the station. It gives out the quests ----------
@@ -3589,6 +3599,7 @@ function questNodes(q){const id='q_'+q.id;
   q.steps.forEach((s,i)=>{if(s.do==='talk')D[`${id}_talk_${i+1}`]={who:s.who,e:'happy',t:s.line,c:[[s.reply||'Okay!',null,'happy',()=>advanceQuest(q)]]};if(s.do==='tune')D[`${id}_tune_1`]={who:'station',t:s.line,c:[[s.reply,null,'determined',()=>qQueue(()=>openTuner(q))]]};});}
 function openQuests(){
   if(!questsOpen()||!awake()){wakeUse();return;}   // still asleep: The Sleeping Computer (p77c_wake)
+  {const a=useStep();if(a){const q=qById(a.id);q.steps[a.step].use(q);return;}}   // a quest that waits for you at the computer
   D.station_again.c=[...QST.done.map(qById).filter(q=>q&&!q.noAgain&&!qAct(q.id)).map(q=>[q.title,null,'determined',()=>acceptQuest(q)]),['Not now',null,'neutral']];
   const u=QST.act.find(a=>{const s=qById(a.id).steps[a.step];return s&&s.do==='tune';});if(u){talk(`q_${u.id}_tune_1`);return;}
   const r=QST.act.find(aDone);if(r){talk(`q_${r.id}_outro_1`);return;}
@@ -3601,8 +3612,8 @@ function acceptQuest(q){if(qAct(q.id))return;const a={id:q.id,step:0,fixed:[],ta
 function stepLook(q,a,title){const s=q.steps[a.step];if(!s||!s.look)return false;qQueue(()=>{if(qAct(q.id)!==a||q.steps[a.step]!==s)return;lookShot(typeof s.look==='function'?s.look():s.look,title);});return true;}
 function advanceQuest(q){const a=qAct(q.id);if(!a)return;const s=q.steps[a.step];stepTeardown(q,a);a.step++;a.fixed=[];a.taken=[];a.home=0;a.got=0;if(!mfx('coin'))chirp(4);if(s&&s.end)s.end();stepSetup(q,a);refreshQ();
   // first how the step ends, then where the next one is
-  const next=()=>{if(qAct(q.id)!==a)return;if(aDone(a)){if(q.autoFinish)qQueue(()=>{if(qAct(q.id)===a)talk(`q_${q.id}_outro_1`);});else toast('Quest step done','Go back to the TEF Station');return;}if(!stepLook(q,a))toast('Quest updated',q.steps[a.step].text);};
-  if(s&&s.scene)qQueue(()=>s.scene(()=>setTimeout(next,60)));else next();}
+  const next=()=>{if(qAct(q.id)!==a)return;if(aDone(a)){if(q.quiet)qQueue(()=>finishQuest(q));else if(q.autoFinish)qQueue(()=>{if(qAct(q.id)===a)talk(`q_${q.id}_outro_1`);});else toast('Quest step done','Go back to the TEF Station');return;}if(!stepLook(q,a))toast('Quest updated',q.steps[a.step].text);};
+  if(s&&s.scene)(s.now?f=>f():qQueue)(()=>s.scene(()=>setTimeout(next,60)));else next();}
 function finishQuest(q){const a=qAct(q.id);if(!a)return;const peb=a.again?5:q.pebbles||10;for(const s of q.steps)if(s.do==='collect'&&s.take)invTake(s.item,s.n);
   const got=[['pebble','+'+peb+' pebbles']];if(!a.again&&q.reward&&ITEMS[q.reward.item]){invAdd(q.reward.item,q.reward.n||1);drawHotbar();got.push([q.reward.item,ITEMS[q.reward.item].name+((q.reward.n||1)>1?' x'+q.reward.n:'')]);}
   QST.act=QST.act.filter(x=>x!==a);if(!QST.done.includes(q.id))QST.done.push(q.id);chirp(8);addPeb(peb,'quest reward');qQueue(()=>questBanner(q,got));if(q.onDone)q.onDone();refreshQ();
@@ -3663,6 +3674,7 @@ function doQuestFix(){const o=questFixNear(player.position);if(!o)return;const s
 function questMarks(){const out=epiMarks();for(const a of QST.act){const q=qById(a.id),s=q.steps[a.step];if(!s)continue;
   if(s.do==='tune'||s.do==='use'||s.do==='enter')out.push({n:q.title,p:[QK.x,QK.z],c:'#15b3b5',g:'!',hi:true});
   if(s.do==='visit'||s.do==='deliver')out.push({n:q.title,p:[s.x,s.z],c:'#15b3b5',g:'!',hi:true});
+  if(s.do==='sleep'&&REST&&REST.bed)out.push({n:'A bed',p:[REST.R.x,REST.R.z],c:'#15b3b5',g:'!',hi:true});
   for(const o of QOBJ)if(o.a===a){if(o.kind==='herd'){if(!o.c.done&&!o.c.going&&!o.c.fol)out.push({n:'Lost chick',p:[o.c.g.position.x,o.c.g.position.z],c:'#3a86ff',g:'!',hi:true});}else out.push({n:q.title,p:[o.g.position.x,o.g.position.z],c:o.kind==='fix'?'#f2c14e':'#15b3b5',g:o.kind==='fix'?'\u2692':'!',hi:true});}}
   return out;}
 // quests in the Tasks list
@@ -3694,6 +3706,7 @@ function tickHold(dt){const c=HLD.cur;if(!c)return;const e=HLD.el;
   if(c.p>=1){c.cancel();if(c.o.onDone)c.o.onDone();}}
 // the TEF Station's portrait in the dialogue box: its screen with the globe
 function drawStationPortrait(){const r=pctx('portE');r('#0b2f33',4,4,56,56);r('#15b3b5',6,6,52,52);r('#0d3b40',10,10,44,36);r('#e8f1f4',10,49,44,7);r('#ffd94a',46,51,5,3);r('#8a8f99',50,0,2,8);
+  if(D[CRT.nid]&&D[CRT.nid].watch){const x=$('portE').getContext('2d');r('#04211a',10,10,44,36);teffyFace(x,32,26,40,CRT.mood||'happy',1,0,'#b8ffd6');return;}   // she speaks from the watch
   const im=logoImg('img/globe-white.png'),x=$('portE').getContext('2d');if(im.naturalWidth){x.imageSmoothingEnabled=true;x.drawImage(im,19,13,26,26);x.imageSmoothingEnabled=false;}}
 // ======================================================================
 // THE TEF COMPUTER'S SCREEN AND VOICE
@@ -3764,10 +3777,10 @@ function crtSay(id,text){let rec=false;robotStop();const n=CRT.sid=(CRT.sid||0)+
 function computerTick(dt){const near=stage==='play'&&Math.hypot(player.position.x-QK.x,player.position.z-QK.z)<11&&Math.abs(player.position.y-QK.y)<5;QK.g.visible=near;const rdy=chapter==='free'&&(questReady()||QST.act.some(a=>{const s=qById(a.id).steps[a.step];return s&&(s.do==='use'||s.do==='enter'||s.do==='tune'&&awake());}));QK.mk.visible=rdy&&curRoom!==CSTN&&!CRT.air;QK.mk2.visible=rdy;if(rdy){const back=QST.act.some(aDone);for(const h of[QK.mk,QK.mk2]){h.children[0].visible=!back;h.children[1].visible=back;}}   // ! = a new quest, ? = come and hand it in
  
   if(QK.mk.visible)QK.mk.position.y=QK.mky+Math.sin(time*3)*0.14;if(!near&&!CRT.on)return;if(rdy)QK.mk2.position.y=2.95+Math.sin(time*3)*0.07;const on=awake();QK.blink.visible=Math.sin(time*(on?4:1.6))>(on?-0.4:0.1);QK.blink.material.color.setHex(on?0x4dff88:0xffa030);crtCode(dt);
-  {const f=CRT.on?CRT.who==='station':on&&Math.hypot(player.position.x-QK.x,player.position.z-QK.z)<3.2;CRT.face+=((f?1:0)-CRT.face)*Math.min(1,dt*5);if(!CRT.on)CRT.mood='happy';}
+  {const f=CRT.solo?1:CRT.on?CRT.who==='station':on&&Math.hypot(player.position.x-QK.x,player.position.z-QK.z)<3.2;CRT.face+=((f?1:0)-CRT.face)*Math.min(1,dt*5);if(!CRT.on)CRT.mood=CRT.solo||'happy';}
   if(CRT.on){if(CRT.tune)return;CRT.t2-=dt;if(CRT.t2<=0){CRT.t2=LITE?0.066:0.04;const c=CRTUI.cv;{const a=c.getBoundingClientRect(),b=CRTUI.dl.getBoundingClientRect(),q=b.height>20&&a.height>20?Math.max(0.16,Math.min(0.75,(b.top-a.top)/a.height)):0.75;CRT.top+=(q-CRT.top)*0.35;}crtPaint(c.getContext('2d'),c.width,c.height,true);}}
   else if(curRoom===CSTN&&!on){CRT.t3-=dt;if(CRT.t3<=0){CRT.t3=0.5;roomDark();}}
-  else if(curRoom===CSTN){CRT.t3-=dt;if(CRT.t3<=0){CRT.t3=LITE?0.11:0.06;crtPaint(QK.cv.getContext('2d'),QK.cv.width,QK.cv.height,false);QK.st.needsUpdate=true;}}}
+  else if(curRoom===CSTN||CRT.solo){CRT.t3-=dt;if(CRT.t3<=0){CRT.t3=LITE?0.11:0.06;crtPaint(QK.cv.getContext('2d'),QK.cv.width,QK.cv.height,false);QK.st.needsUpdate=true;}}}
 
 // ======================================================================
 // MORE WORLD: an icicle canyon on the path where you chase the chicks, and an ice cave in the valley.
@@ -4902,7 +4915,7 @@ function nightP(a,dt,i){if(!SLEEP.on||a.hide)return false;const r=a.role;
 
 // ---------- you sleep too: press Sleep at any bed at night ----------
 function nearBed(){if(!curRoom)return null;const p=player.position;for(const f of LOOKF)if(f.k==='bed'&&f.R===curRoom&&Math.hypot(p.x-f.x,p.z-f.z)<2.6)return f;return null;}
-function bedTime(){return chapter==='free'&&EPI.k!==1&&NIGHT.force==null&&!cut&&DAY.t>=560&&DAY.t<1150;}
+function bedTime(){return chapter==='free'&&EPI.k!==1&&NIGHT.force==null&&!cut&&(DAY.t>=560&&DAY.t<1150||watchSleep());}   // (and any time when Teffy needs until tomorrow)
 function bedSleep(){const B=nearBed();if(!B||cut||dOpen)return;const R=B.R;inputLock=true;bars(true);camMode='cut';cutRoom=R;
   const ry=B.ry!=null?B.ry:R.rot,hdir=new THREE.Vector3(-Math.sin(ry),0,-Math.cos(ry)),bedC=new THREE.Vector3(B.x,R.y,B.z),SL=0.74;
   const feet=bedC.clone().addScaledVector(hdir,-1.28);feet.y=R.y+0.98;const bedPos=bedC.clone().addScaledVector(hdir,0.3);bedPos.y=R.y+1.0;
@@ -4919,7 +4932,7 @@ function bedSleep(){const B=nearBed();if(!B||cut||dOpen)return;const R=B.R;input
     {dur:0.9,start(){fade(1,800);}},
     {dur:1.8,start(){DAY.t=1160;NIGHT.k=cycleK();SLEEP.told=false;caption('The next morning...',2400);fade(0,1000);pBlink=1;pHappy=1.5;},update(t){camCut.pos.lerpVectors(bedPos,camIn,0.55+0.45*ease(t/1.7));camCut.look.copy(bedPos);camCut.fov=48;}},
     {start(){standUp();QUILT.visible=false;player.position.copy(getUp);player.rotation.y=Math.atan2(toMid.x,toMid.z);youSay('bed_morning');},until(){return this.tt>1&&!SAY.k;},update(t){this.tt=t;camFront(3.2,0.4,0.2);camCut.fov=46;}}
-  ],()=>{cutRoom=null;QUILT.visible=false;bars(false);camMode='chase';camPos.copy(player.position);inputLock=false;refreshObj();},null,'bed');}
+  ],()=>{cutRoom=null;QUILT.visible=false;bars(false);camMode='chase';camPos.copy(player.position);inputLock=false;refreshObj();watchSlept();},null,'bed');}
 // at dusk: a reminder, and now and then a yawn while you stay up
 function bedTick(dt){if(stage!=='play'||chapter!=='free'||EPI.k===1||NIGHT.force!=null)return;const t=DAY.t;
   if(t>=585&&t<1150){if(!SLEEP.told&&!cut&&!dOpen){SLEEP.told=true;SLEEP.yawn=45;youSay('bed_night');toast('Night is falling','The penguins are going to sleep. Find a bed in any cabin or igloo and press Sleep to rest till morning.','moon');}
@@ -5296,7 +5309,7 @@ function weatherTick(dt){const c=WEA.cur,free=wxFree(),k=NIGHT.k,nk=sstep(.42,.9
   EVU.evIce.value.setRGB(.20,.52,.82).multiplyScalar(.10+.62*Math.min(1,day));if(WEA.aur>.01)EVU.evIce.value.lerp(TMPC.setRGB(.14,.62,.40),.5*WEA.aur);
   for(const [m,e] of GLOWM)m.emissiveIntensity=e*(.10+.90*Math.min(1,day));
   EVU.evAmb.value.setRGB(.34,.46,.66).multiplyScalar(nk);if(WEA.aur>.01)EVU.evAmb.value.lerp(TMPC.setRGB(.24,.66,.46),.45*WEA.aur);
-  const lg=sstep(.42,.8,k)*(LAMPGLOW?1:0)*(1-DISCO.k);EVU.evLamp.value.setRGB(1,.60,.24).multiplyScalar(lg*.92);
+  const lg=sstep(.42,.8,k)*(LAMPGLOW?1:0)*(1-DISCO.k);EVU.evLamp.value.setRGB(1,.60,.24).multiplyScalar(lg*(curRoom?.10:.92));
   if(LAMPGLOW){const air=clamp(c.mist*c.mist*1.1+c.snow*.45+c.rain*.35+c.fog*.4,0,1.2);LAMPGLOW.pm.size=3.4+4.6*air;LAMPGLOW.pm.opacity*=1-.25*air;}   // lamplight scatters in mist and snow
   LIT.setRGB(1,1,1).multiplyScalar(.10+.9*Math.min(1,day*1.02));LIT.r*=1-.28*nk;LIT.g*=1-.14*nk;EVU.evDay.value.copy(LIT);WATU.deep.value.setRGB(.06,.36,.66).lerp(TMPC.setRGB(.15,.27,.36),dark);WATU.rain.value=c.rain;WATU.choppy.value=.8+c.wind*1.5;
   PIMP.lit.value.setRGB(1,1,1).multiplyScalar(.16+.86*Math.min(1,day)+.22*nk);if(nk>0){PIMP.lit.value.r*=1-.35*nk;PIMP.lit.value.g*=1-.2*nk;}
@@ -5562,7 +5575,7 @@ function feastScene(next){QS.score='feast';feastTable(true);bellSet();const C=ne
   const bell=player.position.clone();
   qPlay([{dur:3.1,start(){food.forEach(m=>m.visible=false);player.position.set(FEAST.x,GY,FEAST.z+2.0);player.rotation.y=Math.PI;caption('Silverfish, squid and krill...',2600);},update(t){food.forEach((m,i)=>{const k=k01(t-0.25-i*0.27,0.22);if(k>0&&!m.visible){m.visible=true;popSnd();}m.position.y=1.07+(1-k)*0.9;});const k=ease(t/3.1);camCut.pos.set(FEAST.x-3.2+5.8*k,GY+2.9,FEAST.z-3.5);camCut.look.set(FEAST.x-1.9+3.6*k,GY+1.35,FEAST.z+0.4);camCut.fov=50;}},   // truck along the table
     {dur:2.2,start(){food.forEach(m=>{m.visible=true;m.position.y=1.07;});player.position.set(FEAST.x+5.0,GY,FEAST.z+1.7);player.rotation.y=Math.PI+0.45;ownPose=()=>{P.armR.rotation.set(-2.7+Math.sin(time*13)*0.35,0,0.1);return null;};this.n=0;},update(t){const k=[0.5,0.95,1.4];if(this.n<3&&t>k[this.n]){this.n++;dingSnd();FBELL.ring=1;}FBELL.ring=Math.max(0,FBELL.ring-0.02);FBELL.b.rotation.z=Math.sin(t*17)*0.55*FBELL.ring;const b=FBELL.g.position;camCut.pos.set(b.x-0.6,GY+1.9,b.z-4.6);camCut.look.set(b.x+1.15,GY+1.75,b.z+0.2);crashZoom(58,40,t,0.42);}},
-    {dur:3.6,start(){FBELL.b.rotation.z=0;ownPose=null;player.position.set(FEAST.x+0.3,GY,FEAST.z+3.3);player.rotation.y=Math.PI;caption('Dinner is ready!',2600,'you?');chirp(10);},update(t){FRING.forEach((o,i)=>{const k=ease(k01(t-o.d,2.3));seat(o,k);const mv=k>0&&k<1;o.b.position.y=mv?Math.abs(Math.sin(t*14+i))*0.2:0;o.b.rotation.z=mv?Math.sin(t*14+i)*0.12:0;o.flipL.rotation.z=mv?-1.2:-0.15;o.flipR.rotation.z=mv?1.2:0.15;});const k=ease(t/3.6);camCut.pos.set(FEAST.x+0.02,GY+21-9*k,FEAST.z+0.5+7*k*k);camCut.look.set(FEAST.x,GY+0.6,FEAST.z);camCut.fov=52;camCut.roll=reduce?0:0.35*(1-k);}},   // bird's eye: they come running from everywhere
+    {dur:3.6,start(){FBELL.b.rotation.z=0;ownPose=null;player.position.set(FEAST.x+0.3,GY,FEAST.z+3.3);player.rotation.y=Math.PI;caption('Dinner is ready!',2600,'you');chirp(10);},update(t){FRING.forEach((o,i)=>{const k=ease(k01(t-o.d,2.3));seat(o,k);const mv=k>0&&k<1;o.b.position.y=mv?Math.abs(Math.sin(t*14+i))*0.2:0;o.b.rotation.z=mv?Math.sin(t*14+i)*0.12:0;o.flipL.rotation.z=mv?-1.2:-0.15;o.flipR.rotation.z=mv?1.2:0.15;});const k=ease(t/3.6);camCut.pos.set(FEAST.x+0.02,GY+21-9*k,FEAST.z+0.5+7*k*k);camCut.look.set(FEAST.x,GY+0.6,FEAST.z);camCut.fov=52;camCut.roll=reduce?0:0.35*(1-k);}},   // bird's eye: they come running from everywhere
     {dur:4.8,start(){FRING.forEach(o=>{seat(o,1);o.b.rotation.z=0;o.b.position.y=0;o.flipL.rotation.z=-0.15;o.flipR.rotation.z=0.15;});const q=onRoute(EW,EL-EG);giant.position.set(q.x,GY,q.z);giant.rotation.y=q.yaw;giant.visible=true;giantLook=0;caption('Even the Great Emperor has come outside.',3000);},update(t){const k=k01(t,4.1),q=onRoute(EW,EL-EG+EG*k);giant.position.x=q.x;giant.position.z=q.z;giant.rotation.y=lerpA(giant.rotation.y,k>0.88?Math.atan2(FEAST.x-q.x,FEAST.z-q.z):q.yaw,0.09);FRING.forEach((o,i)=>{const w=k01(t-0.9-o.d*0.6,0.4);o.g.rotation.y=lerpA(o.g.rotation.y,w>0?Math.atan2(q.x-o.g.position.x,q.z-o.g.position.z):o.g.rotation.y,0.12);});giant.position.y=GY+(k<1?Math.abs(Math.sin(t*5))*0.14:0);const s=Math.floor(t*5/Math.PI);if(k<1&&s!==this.s){this.s=s;shake=Math.max(shake,0.05);puff(giant.position.x,GY+0.2,giant.position.z,5,1.2);thudSnd();}
         const g=giant.position,e=ease(k);camCut.pos.set(mixN(FEAST.x-0.1,FEAST.x+0.1,e),GY+0.85,mixN(FEAST.z+5.0,FEAST.z+5.9,e));camCut.look.set(mixN(g.x,g.x+0.7,e),GY+2.6,g.z);camCut.fov=44+14*e;}},   // worm's eye, from the open square: he comes along in front of the soup stall
     {dur:5.0,start(){giant.position.copy(E1);chirp(14);giantLean=0.22;caption('A feast fit for an Emperor!',3600);},update(t){const k=ease(t/5);FRING.forEach((o,i)=>{o.g.rotation.y=lerpA(o.g.rotation.y,Math.atan2(FEAST.x-o.g.position.x,FEAST.z-o.g.position.z),0.1);guestPose(o,t,1);});if(((t*5)|0)!==this.n){this.n=(t*5)|0;heart(FRING[(this.n*3)%n].g.position,5);}food.forEach((m,i)=>{m.visible=t<1.2+i*0.42;});pHappy=1;orbitAt(C,2.2-1.45*k,8.8-0.9*Math.sin(k*Math.PI),3.1-0.8*Math.sin(k*Math.PI),0.7+0.3*k);camCut.fov=52;}},   // round the table
@@ -5865,7 +5878,7 @@ const PERF={shown:0,hidden:0,occ:0,batched:0,groups:0,released:0,ratio:renderer.
 const ADAPT=true;
 
 // ---------- 1. culling ----------
-const LODO=LITE?42:80,LODG=LITE?20:36,_cp=new THREE.Vector3(1e9,0,0);let cullI=0;
+const LODO=LITE?42:MID?56:80,LODG=LITE?20:MID?28:36,_cp=new THREE.Vector3(1e9,0,0);let cullI=0;
 function cullPts(E){const b=E.box,p=[],nx=Math.min(5,Math.ceil((b.max.x-b.min.x)/13)+1),nz=Math.min(5,Math.ceil((b.max.z-b.min.z)/13)+1);
   for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){const x=b.min.x+(b.max.x-b.min.x)*i/(nx-1||1),z=b.min.z+(b.max.z-b.min.z)*j/(nz-1||1);let y=b.max.y;
     if(E.ground){y=-99;const r=8;for(let a=-r;a<=r;a+=2)for(let c=-r;c<=r;c+=2)y=Math.max(y,gH(Math.max(b.min.x+.1,Math.min(b.max.x-.1,x+a)),Math.max(b.min.z+.1,Math.min(b.max.z-.1,z+c))));}
@@ -5886,7 +5899,7 @@ function bKey(o){const m=o.material;if(m.map||m.transparent||m.alphaTest||m.vert
   if(m.isMeshBasicMaterial)return 'B|'+m.side+'|'+(m.fog?1:0);if(m.isMeshToonMaterial)return 'T|'+m.side+'|'+(m.emissive?m.emissive.getHex()*(m.emissiveIntensity||1):0);
   if(m.isMeshPhongMaterial)return 'P|'+m.side+'|'+m.shininess+'|'+m.specular.getHex()+'|'+m.emissive.getHex()*m.emissiveIntensity+'|'+Object.keys(m.defines||{});return m.uuid;}
 function bOk(o){return o.isMesh&&!o.isInstancedMesh&&!o.isSkinnedMesh&&!Array.isArray(o.material)&&!o.material.isShaderMaterial&&!o.userData.noDev&&!o.userData.batch&&o.layers.mask===1&&o.geometry.attributes.position&&o.geometry.attributes.position.count<=900&&o.renderOrder===0;}
-function bScan(){const L=[];(function w(o){if(!o.visible||o===player||o===sky)return;if(bOk(o)){const e=o.matrixWorld.elements;L.push([o,e[0],e[1],e[2],e[5],e[8],e[9],e[10],e[12],e[13],e[14],o.material,o.material.opacity]);}for(const c of o.children)w(c);})(scene);return L;}
+function bScan(){for(const F of FARG)farTiny(F,0);const L=[];(function w(o){if(!o.visible||o===player||o===sky)return;if(bOk(o)){const e=o.matrixWorld.elements;L.push([o,e[0],e[1],e[2],e[5],e[8],e[9],e[10],e[12],e[13],e[14],o.material,o.material.opacity]);}for(const c of o.children)w(c);})(scene);return L;}
 function batchOff(){if(!BATCH.on)return;for(const M of BATCH.meshes){for(const it of M.items)if(!it.out)bBack(it);if(M.mesh.parent)M.mesh.parent.remove(M.mesh);M.mesh.geometry.dispose();if(M.E){const i=CULLS.indexOf(M.E);if(i>=0)CULLS.splice(i,1);}}BATCH.meshes=[];BATCH.nodes.clear();BATCH.on=false;PERF.batched=0;PERF.groups=0;}
 function bBack(it){it.out=true;it.o.layers.set(0);it.o.userData.batch=false;it.o.matrixAutoUpdate=true;}
 // glue(list, parent): one mesh out of many. Without a parent it is made in world space (still things); with one it is made in the
@@ -5927,25 +5940,38 @@ function batchTick(dt){if(DEV.pick||DEV.held){batchOff();BATCH.phase=0;BATCH.t=0
   if(BATCH.phase===0&&BATCH.t>1){batchOff();BATCH.snap=bScan();BATCH.phase=1;BATCH.t=0;}else if(BATCH.phase===1&&BATCH.t>1.1){batchBuild(BATCH.snap);BATCH.snap=null;BATCH.phase=2;BATCH.t=0;BATCH.ch=key;}}
 
 // ---------- 3. characters and props too small to see ----------
-const FARG=[];{const b=new THREE.Box3(),s=new THREE.Vector3();for(const o of scene.children){if(!o.isGroup||o===player||o===ship||o===CABIN||o===COAST||o===DGRP||o===BLZ)continue;let n=0;o.traverse(q=>{if(q.isMesh)n++;});if(n<4)continue;b.setFromObject(o);if(b.isEmpty())continue;b.getSize(s);let room=null;for(const R of ROOMS)if(Math.hypot(o.position.x-R.x,o.position.z-R.z)<(R.shape==='circle'?R.ring:Math.min(R.hw,R.hd))&&Math.abs(o.position.y-R.y)<4)room=R;FARG.push({o,r:Math.max(s.x,s.y,s.z)/2,off:false,room});}}
-function farSet(F,off){F.off=off;F.o.traverse(q=>{if(q.userData.batch)return;if(off)q.layers.set(BLAYER);else q.layers.set(0);});}
+const FARG=[];{const b=new THREE.Box3(),s=new THREE.Vector3();for(const o of scene.children){if(!o.isGroup||o===player||o===ship||o===CABIN||o===COAST||o===DGRP||o===BLZ)continue;let n=0;o.traverse(q=>{if(q.isMesh)n++;});if(n<4)continue;b.setFromObject(o);if(b.isEmpty())continue;b.getSize(s);let room=null;for(const R of ROOMS)if(Math.hypot(o.position.x-R.x,o.position.z-R.z)<(R.shape==='circle'?R.ring:Math.min(R.hw,R.hd))&&Math.abs(o.position.y-R.y)<4)room=R;FARG.push({o,r:Math.max(s.x,s.y,s.z)/2,off:false,tiny:0,room});}}
+function farSet(F,off){F.off=off;F.tiny=0;F.o.traverse(q=>{if(q.userData.batch)return;if(off)q.layers.set(BLAYER);else q.layers.set(0);});}
+// further away, the buttons, eyes and beaks that would be smaller than 2 pixels (3 on tablets) are left out one by one (far: how many metres one pixel covers there)
+function farTiny(F,far){if(!far&&!F.tiny)return;F.tiny=far;F.o.traverse(q=>{if(!q.isMesh||q.isInstancedMesh||q.userData.batch||q.children.length)return;const g=q.geometry;if(!g.boundingSphere)g.computeBoundingSphere();const e=q.matrixWorld.elements,s=Math.max(Math.hypot(e[0],e[1],e[2]),Math.hypot(e[4],e[5],e[6]),Math.hypot(e[8],e[9],e[10]));q.layers.set(far&&g.boundingSphere.radius*2*s<far*TINY?BLAYER:0);});}
+const TINY=EASY?3:2;
 // while you work on something, nobody walks through the picture: penguins between the lens and you step out of it
 function inLens(F,p,c){const w=!!WORK.c,m=w?player.position:QS.lens,dx=m.x-c.x,dz=m.z-c.z,L=dx*dx+dz*dz;if(F.r>2.2||L<1)return false;const u=((p.x-c.x)*dx+(p.z-c.z)*dz)/L;if(u<-0.15||u>(w?1.25:0.6))return false;const o=Math.hypot(p.x-c.x-dx*u,p.z-c.z-dz*u);return o<(u<0.85?1.5:1.15);}
 let farI=0;const _farP=new THREE.Vector3(1e9,0,0);function farTick(){const c=camera.position,px=innerHeight/2/Math.tan(camera.fov*Math.PI/360),all=_farP.distanceTo(c)>5||!!(WORK.c||QS.lens)||FARG.lens;_farP.copy(c);FARG.lens=!!(WORK.c||QS.lens);   // (after a cut to another place, check everyone at once so nobody pops in late)
  for(let k=0;k<(all?FARG.length:6);k++){const F=FARG[farI++%FARG.length];if(!F)return;if(F.o.parent!==scene){if(F.off)farSet(F,false);continue;}const p=F.o.position,d=Math.hypot(p.x-c.x,p.y-c.y,p.z-c.z),off=(d>30&&(F.r*2*px/d<(LITE?13:8)||d-F.r>scene.fog.far+6))||(!!F.room&&F.room!==curRoom&&F.room!==cutRoom&&!cut&&d>F.r+9)||(!!(WORK.c||QS.lens)&&F.o!==BUOY.g&&inLens(F,p,c));   // (behind the walls of a house you aren't in)
-  if(off!==F.off)farSet(F,off);}}
+  if(off!==F.off)farSet(F,off);
+  if(!off){const m=d>16?d/px:0;if(m>F.tiny*1.12||m<F.tiny*.88)farTiny(F,m);}}}
 
-// ---------- 4. the resolution follows the device's speed ----------
-const RES={t:0,n:0,cap:PERF.ratio,min:Math.max(0.55,PERF.ratio*0.55),good:0,bad:9};
-function resTick(raw){if(!ADAPT||document.hidden||raw>0.4){RES.t=RES.n=0;return;}RES.t+=raw;RES.n++;if(RES.t<1.6)return;const ms=RES.t/RES.n*1000;RES.t=RES.n=0;let r=PERF.ratio;
-  if(ms>27){RES.good=0;if(r<=RES.min+.01&&LENSP.use&&LENSP.q>0)LENSP.q--;RES.bad=Math.min(RES.bad,r);r=Math.max(RES.min,r-(ms>42?0.2:0.1));}
-  else if(ms<18.5){if(++RES.good>5&&r<RES.cap){const up=Math.min(RES.cap,r+0.1);if(up<RES.bad-0.01||RES.good>24){r=up;RES.good=0;if(up>=RES.bad)RES.bad=9;}}}else RES.good=0;
-  if(Math.abs(r-PERF.ratio)>0.01){PERF.ratio=r;renderer.setPixelRatio(r);}}
+// ---------- 4. the picture follows the device's speed ----------
+// A ladder of [how rich the lens is, how sharp the picture is]. Too slow: go down a step (or more, when it is much too slow). Fast for a while: go up again.
+// Beams and soft shade go first and sharpness last, because a soft picture bothers people more than a missing beam. The step is remembered on this device.
+const RES={t:0,n:0,cap:PERF.ratio,i:0,good:0,bad:-1,hold:0,from:-1,up:0,wait:40,k:'ev_step'+(LITE?'L':MID?'M':'H')};
+const STEPS=LITE?[[0,1],[0,.9],[0,.8],[0,.7],[0,.62],[0,.55]]:MID?[[1,1],[1,.88],[0,.94],[0,.82],[0,.7],[-1,.82],[-1,.68],[-1,.55]]:[[2,1],[2,.85],[1,.9],[1,.75],[0,.8],[0,.65],[-1,.75],[-1,.6]];
+function stepTo(i){RES.i=i=Math.max(0,Math.min(STEPS.length-1,i));LENSP.q=STEPS[i][0];const r=RES.cap*STEPS[i][1];if(Math.abs(r-PERF.ratio)>.005){PERF.ratio=r;renderer.setPixelRatio(r);}}
+function resTick(raw){if(!ADAPT||document.hidden||raw>0.4){RES.t=RES.n=0;return;}RES.t+=raw;RES.n++;if(RES.t<1.2)return;const ms=RES.t/RES.n*1000;RES.t=RES.n=0;RES.ms=ms;
+  const cap30=ms>31.5&&ms<35.5;if(RES.hold>0&&(cap30||ms<=27)){RES.hold--;return;}
+  if(ms>25){RES.good=0;if(!cap30)RES.from=-1;else if(RES.from<0)RES.from=RES.i;
+    if(RES.i>=STEPS.length-1){if(cap30&&RES.from<RES.i){stepTo(RES.from);store.set(RES.k,RES.i);RES.hold=400;RES.from=-1;}return;}   // all the way down and still exactly 30 pictures a second: the browser is saving battery, so give the good picture back
+    if(RES.up){RES.up=0;RES.wait=Math.min(600,RES.wait*2.5);}   // the last try to go up failed: wait longer before the next
+    RES.bad=RES.i;stepTo(RES.i+(ms>70?3:ms>42?2:1));store.set(RES.k,RES.i);}
+  else{RES.from=-1;if(ms<19){if(++RES.good>6&&RES.i>0&&(RES.i-1!==RES.bad||RES.good>RES.wait)){RES.up=1;stepTo(RES.i-1);RES.good=0;store.set(RES.k,RES.i);}}else RES.good=0;}}
 if(LITE)renderer.shadowMap.autoUpdate=false;
 let rawLast=performance.now(),shN=0;
 function perfTick(dt){const now=performance.now();resTick((now-rawLast)/1000);rawLast=now;
   const far=curRoom&&stage==='play'&&camMode!=='cut'?80:1600;if(camera.far!==far){camera.far=far;camera.updateProjectionMatrix();}   // indoors, nothing past the walls is drawn
-  drawColony();batchTick(dt);cullTick();farTick();if(LITE)renderer.shadowMap.needsUpdate=(shN++&1)===0||!!cut;}
+  drawColony();batchTick(dt);cullTick();farTick();
+  // the shadows are drawn anew every other frame, on every device that isn't at its best (other scenes, like the menu, draw theirs each time)
+  if(LITE||LENSP.q<2){renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=(shN++&1)===0||!!cut;}else renderer.shadowMap.autoUpdate=true;}
 // ======================================================================
 // THE SCREEN: a task board and pop-ups hanging at the top, a clock board with the menu's gear in it on the right,
 // the minimap on the left, the item wheel in the corner, and the moves between the menus.
@@ -6356,6 +6382,56 @@ function mathsSound(kind,name,SR){
     zip:[.34,x=>60+floor(24*sqrt(x))*.9,{g:.08,d:1.6,k:1.8}],                                            // y = sqrt(x)
     zoom:[.5,x=>62+13*tanh(4*x-1),{g:.075,d:1.2,k:.9}],                                                  // y = tanh(x)
     no:[.28,x=>x<.45?55:50,{g:.13,d:1.5,k:2.4}]};
+// ---------- the last part: nine days, the call, an old friend, alone, the watch, goodbye ----------
+Object.assign(TUNES,{
+  // nine days, one bar for each. A clock ticks, the sun jumps up again and again, and every day the music hurries a little more. The answer never comes: it ends on a question
+  nine:{bpm:96,beats:44,root:50,ch:[5,3,1,4,0,4,5,3,4,4,4],room:[.9,.7],echo:.3,vol:1,play({D,G,c,tri}){const P=[0,4,7,9,11,9,7,4];
+    for(let b=0;b<36;b+=.5)tick(b,.030+.030*b/36,b%1?86:91);
+    for(let k=0;k<144;k++){const x=k/4,day=floor(x/4),dv=day<1?8:day<3?4:day<6?2:1;if(k%dv)continue;const n=k/dv,d=c(x)+P[n%8],u=x/36;struck(FELT,x,1.1,D(d,0),.17+.05*u,.5*sin(n*.9),.5,1.1,.006);if(day>=4)struck(GLASS,x,.8,D(d,1),.03+.05*u,-.5*sin(n*.9),.8,.9);G(0,x,dv/4*.9,D(d,0));}   // the same eight steps, quarter notes at first, sixteen to a bar at the end
+    for(let i=0;i<9;i++){const b=i*4,r=c(b),u=i/8;struck(BELL,b,3.6,D(r+4,2),.07+.03*u,.3,1,2.2);tri(r).forEach((d,q)=>str(b,4,D(d,0),.022+.040*u,-.6+.6*q,.7,{at:.8,rel:.9,n:4+floor(5*u)}));
+      if(i>=1){const m=D(r,-1),lo=m>49?m-12:m;struck(BASS,b,3.4,lo,.26+.10*u,0,.15,.6);if(i>=5)struck(BASS,b+2,1.6,lo,.24,0,.15,.4);G(2,b,3.4,lo);}
+      [11,9,7].forEach((o,q)=>struck(GLASS,b+2.5+q*.25,1.4,D(r+o,1),.05,.7-.5*q,1,1.2));                              // three notes that fall: the night
+      if(i>=6)for(let q=0;q<4;q++){tom(b+q,38,.16+.05*(i-6));if(i>=7)tom(b+q+.5,40,.09+.04*(i-7));}}
+    line(A1,2,(b,l,d)=>{const u=(b-16)/16;str(b,l,D(d,1),.085+.05*u,-.1,.7,{at:.09,rel:.5,n:8});struck(PIANO,b,l+.4,D(d,1),.14,.1,.6,.9);G(1,b,l,D(d,1));},16);                 // days five to eight: the main theme, hoping
+    line('4 . 6 . 8 . 11 .',2,(b,l,d)=>{str(b,b>=35?2.4:l,D(d,1),.14,-.1,.8,{at:.06,rel:1.4,n:9});struck(BELL,b,3,D(d,1),.10,.2,1,2);G(1,b,l,D(d,1));},32);riser(32,4,.22);boom(36,.5,33,3.2);struck(FELT,36,6,D(4,0),.16,-.2,.8,3);struck(FELT,36,6,D(8,0),.10,.2,.8,3);}},
+  // Headquarters calls. Short low strings that keep walking, and the high beeps spell T E F in Morse code again
+  call:{bpm:92,beats:32,root:50,sc:'min',ch:[0,5,3,4,0,5,6,4],room:[.8,.4],echo:.2,vol:.9,play({D,G,c,tri}){const up=(m,r)=>r===4&&mod(m-50,12)===10?m+1:m;
+    for(let k=0;k<64;k++){const x=k/2,r=c(x),d=r+[0,0,4,0,2,0,4,2][k%8],m=up(D(d,0),r);str(x,.28,m,k%4?.075:.13,-.3,.3,{at:.012,rel:.10,n:8});if(k%8===0)str(x,.3,m-12,.12,0,.2,{at:.012,rel:.12,n:8});G(0,x,.35,m);}
+    for(let b=0;b<32;b+=4){const r=c(b),lo=D(r,-1),m=lo>50?lo-12:lo;struck(BASS,b,3,m,.34,0,.1,.5);tom(b,36,.26);tom(b+2.5,38,.13);G(2,b,3,m);tri(r).forEach((d,i)=>str(b,4,up(D(d,0),r),.032,-.6+.6*i,.7,{at:.7,rel:.9,n:5}));}
+    const M='===...=...=.=.===.='.split('');for(const b0 of[4,20]){let i=0;while(i<M.length){if(M[i]==='='){let j=i;while(M[j]==='=')j++;const b=b0+i/4;tone(b,(j-i)/4*.85,D(j-i>1?7:9,1),.050,.45,.6,{drive:1.2,scoop:0,vib:0});G(3,b,(j-i)/4,D(7,1));i=j;}else i++;}}
+    line('7 . . . 8 . 9 . | 9 . . . 7 . . . | 10 . . . 9 . 7 . | 8 . . . . . - - | 7 . . . 8 . 9 . | 12 . . . 9 . . . | 10 . . . 8 . 6 . | 8 . . . . . - -',2,(b,l,d)=>{brass(b,l*.95,up(D(d,0),c(b)),.10,.1,.55,{at:.09,b:.5,rel:.4});G(1,b,l,up(D(d,0),c(b)));});}},
+  // the Emperor remembers his friend. His own song, but in major now, on an old piano and one low string player
+  friend:{bpm:54,beats:32,root:46,ch:[0,5,3,4,0,2,3,4],room:[.92,.75],echo:.22,vol:.9,play({D,G,c,tri}){
+    line('4 . . . 2 . 4 . | 7 . . . 5 . . . | 5 . . . 3 . 5 . | 6 . . . 4 . . . | 7 . . . 8 . 9 . | 11 . . . 9 . . . | 10 . . . 9 . 7 . | 8 . . . . . - -',2,(b,l,d)=>{struck(FELT,b+.02,l+1.2,D(d,1),.34,.12,.75,2.2,.010);str(b,l*.98,D(d,0),.12,-.2,.75,{at:.22,rel:.6,n:7});G(1,b,l,D(d,1));});
+    for(let b=0;b<32;b+=4){const r=c(b),lo=D(r,-1),m=lo>48?lo-12:lo,q=.7+.3*b/32;struck(FELT,b,3.8,m,.26,-.2,.4,2,.012);G(2,b,3.8,m);tri(r).forEach((d,i)=>str(b,4,D(d,0),.034*q,-.7+.7*i,.8,{at:1,rel:1.1,n:5}));[2,4,7].forEach((o,i)=>{struck(FELT,b+1+i,1.4,D(r+o,0),.09,.3-.3*i,.6,1.4,.01);G(0,b+1+i,.8,D(r+o,0));});}
+    for(const b of[14,30])[14,11,9,7].forEach((d,i)=>struck(GLASS,b+i*.3,2,D(d,1),.05,.6-.4*i,1,1.6));}},
+  // Teffy is alone with the watch. "Why didn't he do it?" Her beeps, very slow, and no answer
+  why:{bpm:58,beats:24,root:53,sc:'min',ch:[0,5,3,0,5,4],room:[.94,.9],echo:.4,vol:.8,play({D,G,c,tri}){
+    line('7 . . . 7 - 9 - | 9 . 8 . 7 . . . | 7 . . . 5 . 3 . | 4 . . . . . - - | 9 . . . 8 . 7 . | 8 . . . . . . .',2,(b,l,d)=>{struck(GLASS,b,l+1.6,D(d,1),.26,.1,.95,2.6,.004);struck(BELL,b+.04,l,D(d,1),.05,-.4,1,2);G(1,b,l,D(d,1));});
+    for(let b=0;b<24;b+=4){const r=c(b),lo=D(r,-1),m=lo>52?lo-12:lo;str(b,4,m,.06,-.2,.6,{at:1.1,rel:1.2,n:4});G(2,b,3.8,m);tri(r).slice(0,2).forEach((d,i)=>str(b,4,D(d,0),.030,-.5+i,.85,{at:1.3,rel:1.3,n:4}));}
+    for(const b of[2.5,10.5,18.5])for(const [o,l] of[[0,.5],[.75,.16],[1.1,.16]])tone(b+o,l,D(11,1),.022,.5,.9,{drive:1.1,scoop:0,vib:0});}},
+  // a new morning, and Teffy can walk now. Ta-da on beat 16
+  morning:{bpm:116,beats:48,root:53,ch:[0,3,0,4,0,0,3,4,0,0,3,4],room:[.74,.3],echo:.18,vol:.95,play({D,G,c,tri}){
+    line('4 - 7 - 9 - 7 4 | 5 - 7 - 10 - - - | 4 - 7 - 9 - 11 9 | 8 - 6 - 8 - - - |',2,(b,l,d)=>{struck(KALIMBA,b,.7,D(d,1),.28,.1,.5,.4);struck(SNAP,b,.4,D(d,0),.18,-.2,.3,.2);G(1,b,.45,D(d,1));});
+    for(let b=0;b<16;b+=2){const r=c(b),m=D(r+(b%4?4:0),-1);struck(BASS,b,.7,m>50?m-12:m,.32,0,.1,.2);G(2,b,.6,m);tri(r).forEach((d,i)=>struck(SNAP,b+1,.25,D(d,0),.10,-.3+.3*i,.25,.14));}
+    // ta-da!
+    for(const [b,l] of[[16,.42],[16.75,3.0]]){tri(0).concat(7,9).forEach((d,i)=>{brass(b,l,D(d,0),.12,-.6+.3*i,.5,{at:.015,b:.8,rel:.5});tone(b,l*.9,D(d,1),.045,.6-.3*i,.4,{drive:1.4,scoop:0});});kick(b,.5);tom(b,40,.4);G(1,b,l,D(7,1));}for(let k=0;k<16;k++)struck(BELL,17+k/8,1.2,D([7,9,11,14][k%4]+(k>>2),1),.08*(1-k/22),.7*sin(k*1.7),.9,1.2);
+    line('7 7 9 7 11 . 9 . | 10 9 7 5 7 . . . | 8 8 10 8 13 . 11 . | 11 9 11 14 . . - - | 11 . 9 7 9 . 7 . | 10 . 9 . 7 . 5 . | 6 . 8 . 11 . 8 . ',2,(b,l,d)=>{tone(b,l*.8,D(d,0),.12,.1,.3,{drive:1.8,scoop:1.2,vib:.12});struck(KALIMBA,b,l,D(d,1),.14,-.2,.4,.4);G(3,b,l*.8,D(d,0));},20);
+    for(let b=20;b<48;b++){const r=c(b),m=D(r,-1),lo=m>50?m-12:m;struck(BASS,b,.6,b%2?lo+7:lo,.30,0,.08,.2);hat(b+.5,.07);if(b%2===0)kick(b,.28);else snare(b,.09);tri(r).forEach((d,i)=>struck(SNAP,b+.5,.25,D(d,0),.09,-.3+.3*i,.25,.14));G(2,b,.6,lo);}}},
+  // goodbye. One finger on the piano, then everybody joins in, and on beat 48 it all turns white
+  farewell:{bpm:74,beats:64,root:50,ch:[0,4,5,3,0,4,3,0,5,2,3,4,0,0,0,0],room:[.92,.75],echo:.28,vol:1.1,play({D,G,c,tri}){
+    line(A1+A2+'|'+B1.split('|').slice(0,4).join('|'),2,(b,l,d)=>{const u=b/48;struck(PIANO,b,l+.5,D(d,1),.30,.08,.55,.9);if(b>=16)str(b,l,D(d,1),.08+.12*u,-.1,.65,{at:.09,rel:.5,n:8});if(b>=32){str(b,l,D(d,2),.07,.4,.7,{at:.07,rel:.5,n:6});brass(b,l*.96,D(d,0),.14,.15,.5,{b:.65,at:.06});}G(1,b,l,D(d,1));});
+    for(let k=0;k<96;k++){const x=k/2;if(x<4)continue;const d=c(x)+[0,4,7,9,7,4][k%6],u=x/48;struck(FELT,x,1.3,D(d,0),.09+.05*u,.45*sin(k),.5,1.2,.007);if(x>=32){str(x,.3,D(d,0),.06,-.5,.3,{at:.01,rel:.1,n:8});str(x+.25,.2,D(d,0),.04,.5,.3,{at:.01,rel:.08,n:7});}G(0,x,.4,D(d,0));}
+    for(let b=0;b<48;b+=4){const r=c(b),u=b/48,lo=D(r===4?-3:r,-1),m=lo<33?lo+12:lo;tri(r).concat(r+7).forEach((d,i)=>{const q=D(d,0);str(b,4,q>69?q-12:q,.022+.050*u,-.75+.5*i,.7,{at:b?.6:1.2,rel:1,n:4+floor(5*u)});});struck(BASS,b,3.4,m,.20+.14*u,0,.15,.8);if(b>=16)str(b,4,m,.05+.07*u,0,.4,{at:.2,rel:.7,n:6});G(2,b,3.4,m);if(b>=32){tom(b,38,.34);tom(b+2,38,.22);tom(b+3,40,.2);tom(b+3.5,43,.24);kick(b,.4);}}
+    boom(32,.7,33,3);riser(40,8,.30);for(let k=0;k<16;k++)snare(44+k/4,.03+.012*k);
+    // white
+    boom(48,1,33,3.6);[0,2,4,7,9,11].forEach((d,i)=>{const m=D(d,i<3?0:0);str(48,9,m,.075,-.8+.32*i,.8,{at:.04,rel:3.4,n:9});struck(PIANO,48,9,D(d,1),.14,-.5+.2*i,.8,4);});brass(48,5,D(0,0),.14,0,.6,{b:.7,at:.03,rel:2.4});brass(48,5,D(4,0),.10,.2,.6,{b:.7,at:.03,rel:2.4});
+    for(let k=0;k<28;k++)struck(BELL,48.5+k*.3,2.4,D([14,11,9,7,11,16][k%6],1),.09*(1-k/30),.8*sin(k*1.9),1,2.4);G(1,48,9,D(7,1));}}});
+Object.assign(FX,{
+  siren:[4.6,x=>60+13*pow(sin(Math.PI*min(1,x*1.02)*2),2)+.12*sin(x*420),{g:.17,d:.15,k:2.1,two:.12}],     // y = sin^2(2 pi x): an old siren that somebody turns by hand
+  watch:[.34,x=>x<.38?93:98,{g:.09,d:2.4,k:1}],
+  transfer:[2.6,x=>50+floor(x*30)+(floor(x*60)%2?12:0),{g:.085,d:-.4,k:1.6}],                              // she climbs over into the watch: y = floor(30x), and every other step an octave up
+  door:[.9,x=>43-6*x,{g:.16,d:3,k:2.6}]});
   if(kind==='names')return {tunes:Object.keys(TUNES),fx:Object.keys(FX)};
   if(kind==='tune')return song(TUNES[name]);
   const [len,fy,o]=FX[name];N=floor((len+.5)*SR);L=new Float32Array(N);R=new Float32Array(N);let t1=0,t2=0,py=0,at=0;const n=floor(len*SR),pts=[];
@@ -6408,7 +6484,9 @@ const SCORE={
   dock:[[0,'sea',.62],[1,'sea',.34],[3,'thrill',.95],[9,'thrill',.4]],     // goodbye · it sinks when the ship is gone · from the moment the blizzard comes · the white cloud swallows the music too
   arch:[[0,'reveal',1]],slide:[[0,'slide',.75]],igloo:[[0,'emperor',.95]],night:[[0,'night',.8]],wave:[[0,'valley',.7]],
   crack:[[0,'melt',.9],[8,'melt',.42],[10,'thrill',.95]],   // the talk about the melting ice · the first tremor: everything holds its breath · from the moment the ice breaks
-  top:[[0,'home',.85]],bear:[[0,'villain',1.1]],bed:[[0,'night',.7]],feast:[[0,'feast',.8]],buoy:[[0,'slide',.6]],radio:[[0,'station',.6]],gen:[[0,'curious',.7]],wake:[[0,'mystery',.8]]};
+  top:[[0,'home',.85]],bear:[[0,'villain',1.1]],bed:[[0,'night',.7]],feast:[[0,'feast',.8]],buoy:[[0,'slide',.6]],radio:[[0,'station',.6]],gen:[[0,'curious',.7]],wake:[[0,'mystery',.8]],
+  // the last part (p81c_watch). An empty name is silence: only the wind. The fourth thing is how fast the tune begins, where the pictures follow its beats
+  nine:[[0,'nine',.95,[1.6,-.4,.3,1.2]],[4,'',0]],call:[[0,'call',.85]],hall:[[0,'emperor',.95],[3,'',0],[4,'friend',.95]],alone:[[0,'why',.95]],pack:[[0,'valley',.6]],tada:[[0,'morning',.95,[1.3,-.3,.3,0]]],bye:[[0,'farewell',1.05,[1.8,-.4,.4,1.5]]]};
 // somebody is speaking right now
 const talking=()=>dOpen||performance.now()<TW.until||voiceOn()||!!SAY.k||!!ROBO.u||$('capSay').classList.contains('on');
 // the tune for the scene that is on now: [step, name, how loud], or undefined if the scene has no tune of its own. While somebody speaks, it stays what it was
@@ -6416,6 +6494,7 @@ function sceneCue(){const s=cut&&cut.score&&SCORE[cut.score];if(!s)return undefi
 // what will be needed soon, so it is worked out before its moment comes (that takes a few seconds on a slow device)
 function soonTunes(){if(cut&&cut.score){const own=(SCORE[cut.score]||[]).filter((c,i,a)=>(a[i+1]?a[i+1][0]:1e9)>cut.i).map(c=>c[1]);return [...own,...({dock:['curious','run'],arch:['slide','emperor'],slide:['valley','emperor'],top:['villain'],crack:['climb','home']}[cut.score]||[]),MUS.turn%2?'valley':'steps'];}
   if(stage==='intro')return ['sea','thrill'];if(stage!=='play')return [];
+  {const w=watchTunes();if(w)return w;}
   if(chapter==='wake')return ['curious','run','reveal'];if(chapter==='flee')return ['reveal','slide'];if(chapter==='valley')return ['valley','emperor'];
   if(chapter==='free'){if(EPI.k===1)return ['night'];if(EPI.k===3)return ['melt','thrill'];if(EPI.k===4&&CL.on)return ['climb','home'];if(questsOpen()&&!awake())return ['lone','curious','mystery','station'];}return [];}
 function musTalking(){return dOpen||!!ROBO.u||ROBO.nodes.length>0||CRT.say>0||$('capSay').classList.contains('on')||!!cut&&(voiceOn()||!!SAY.k||$('caption').style.opacity==='1'&&!!$('caption').textContent);}
@@ -6431,7 +6510,7 @@ function musMix(){MUS.hush=false;if(MUS.force)return 1;if(stage==='menu'||stage=
   return (MUS.bang?MIX.loud:CL.on?MIX.climb:MIX.bg)*(voiceOn()?.4:1);}   // a remark while you walk only turns it down
 function musPick(){if(MUS.force)return [MUS.force,1.15,0];
   if(MUS.bang&&stage==='play')return [MUS.bang,1,0];
-  if(cut&&stage==='play'){const q=sceneCue();if(q!==undefined)return [q[1],q[2],0];if(MUS.cur)return [MUS.cur.n,MUS.cur.level,0];}   // one tune for the whole scene (SCORE). A short shot without a tune of its own keeps what is playing
+  if(cut&&stage==='play'){const q=sceneCue();if(q!==undefined)return q[1]?[q[1],q[2],0]:null;if(MUS.cur)return [MUS.cur.n,MUS.cur.level,0];}   // one tune for the whole scene (SCORE). A short shot without a tune of its own keeps what is playing
   if(DISCO.on||DISCO.k>.3||TUNE.on)return null;                                       // the secret party and the radio dial have their own sound
   if(stage==='menu')return ['menu',.85,0];if(stage==='creator')return ['menu',.6,0];
   if(stage==='net')return ['steps',.5,0];if(stage==='intro')return ['sea',INT.ph==='ext'?1:.62,0];if(stage!=='play')return null;
@@ -6470,7 +6549,7 @@ function musTick(){if(!ac||MUS.dead||document.hidden)return;const now=performanc
   if(!Object.keys(MUS.wait).length){const n=soonTunes().find(q=>!MUS.buf[q]);if(n)musNeed(n);}   // have the next tunes ready before their moment
   const c=MUS.cur;if(c&&c.n===key){if(Math.abs(c.level-w[1])>.02){c.level=w[1];c.g.gain.setTargetAtTime(w[1],ac.currentTime,1.1);}return;}
   if(MUS.force){musPlay(key,w[1],{seg:[.7,-.3,.6,0]});return;}
-  if(cue){if(c&&talking())return;musPlay(key,w[1],c&&!mKind(c.n)&&!mKind(key)?{from:0,seg:[3.2,-1.1,3.2,3.4]}:{from:0});return;}   // a scene: the change starts at once, but not while somebody speaks
+  if(cue){if(c&&talking())return;const qs=sceneCue()[3];musPlay(key,w[1],qs?{from:0,seg:qs}:c&&!mKind(c.n)&&!mKind(key)?{from:0,seg:[3.2,-1.1,3.2,3.4]}:{from:0});return;}   // a scene: the change starts at once, but not while somebody speaks
   if(MUS.bang){musPlay(key,w[1],{seg:[3,-1.2,3,4]});return;}
   if(c&&talking())return;                                                          // nobody talks over a change of music
   const roam=chapter==='free'&&c&&MAMB[c.n]&&MAMB[key];                             // from one part of the valley to the next: only when you really stay there, and never before the last tune had its time
@@ -6496,11 +6575,11 @@ const TUNEINFO={dance:['Ice Breaker','When you stand still','chords · (1 − e^
   cave:['Crystal Cave','The ice cave','y = P(round(3.4 + 3sin(10x) + 1.5sin(2x/7)))','Drips. The two waves never line up again, so it never repeats itself inside the loop.'],station:['TEF Station','The station','y = chord(mod(⌊24x⌋, 4))','The high beeps spell T E F in Morse code.'],
   feast:['Dinner Is Ready!','The feast','x = ⌊3t⌋ / 3','Three steps to every beat. That makes a jig.'],home:['Home Again','The end of the rescue','y = c(x) + p(3 − |mod(3x, 6) − 3|)','The main theme, slow, with three notes to a beat.']};
 // the scene music has its own list
-const SCENEINFO={title:['Earth Voyagers','Not in the story, only here to listen to','2, 4, 7 · 6, 5, 4 · 5, 7, 9, 8','One big hit and the start of the main theme. Many scene tunes hide these notes.'],curious:['Two Small Faces','Waking up','y = 2.5 up into the note: m − 3.5e^(−18t)','Tiptoes, and an answer like a chirp: the high voice slides up into every note.'],thrill:['White Wall','The blizzard and the icequake','y = r + [0, 0, 1, 0, 0, 3, 1, 0]','Eight short notes over and over. Every bar one more thing starts to move.'],lone:['Left Behind','The empty station','the main theme in minor','One finger on a soft piano, with a lot of room around it.'],rise:['Toward the Light','Not in the story, only here to listen to','how loud = (x / 8)²','Eight beats that only go up. The tune after it is the landing.'],
+const SCENEINFO={nine:['Nine Days','Nine days without news','one bar for each day · y = 9(x/9)²','A clock ticks and the days fly by. Every day the music hurries a little more, and it ends on a question.'],call:['Headquarters Calling','The call from Headquarters','mod(x, 2): short, long','Short low strings that keep walking. The high beeps spell T E F in Morse code again.'],friend:['An Old Friend','The Emperor and the watch','the Emperor’s song, minor to major','The same notes as when you first met him, but soft, on an old piano.'],why:["Why Didn't He?",'Teffy alone with the watch','y = 7, 9, 8, 7 ... and no answer','A music box plays a question, and the only answer is her own slow beep.'],morning:['Teffy on Your Arm','Teffy moves into the watch','ta-da: x = 16 and x = 16.75','A cheerful morning. The two big notes come exactly when she opens her eyes.'],farewell:['Until We Meet Again','Goodbye to the colony','the main theme · white at x = 48','One finger on the piano, then everybody joins in, one after another.'],title:['Earth Voyagers','Not in the story, only here to listen to','2, 4, 7 · 6, 5, 4 · 5, 7, 9, 8','One big hit and the start of the main theme. Many scene tunes hide these notes.'],curious:['Two Small Faces','Waking up','y = 2.5 up into the note: m − 3.5e^(−18t)','Tiptoes, and an answer like a chirp: the high voice slides up into every note.'],thrill:['White Wall','The blizzard and the icequake','y = r + [0, 0, 1, 0, 0, 3, 1, 0]','Eight short notes over and over. Every bar one more thing starts to move.'],lone:['Left Behind','The empty station','the main theme in minor','One finger on a soft piano, with a lot of room around it.'],rise:['Toward the Light','Not in the story, only here to listen to','how loud = (x / 8)²','Eight beats that only go up. The tune after it is the landing.'],
   reveal:['Valley of Emperors','Into the valley','W(x) = sin(x) + sin(2x)/2^1.2 + sin(3x)/3^1.2 ...','The main theme, as big as it gets.'],emperor:['His Majesty','The Great Emperor','b = 0.45 · louder means brighter','Very low brass. When it gets louder it also gets brighter, like a real horn.'],mystery:['Someone Is Watching','The sleeping computer','y = c(x) + [0, 4, 7, 9, 7, 4]','A music box in threes. One note is too high for the key, and that makes it strange.'],melt:['Meltwater','The melting ice','y = c(x) + [9, 7, 4, 2, 7, 4, 2, 0]','Every little run of notes goes down, like water.'],
   quake:['It Breaks!','Not in the story, only here to listen to','y = 57 + 24(x / 12)²','Drums in 3 + 3 + 2. The siren at the end is x squared.'],plea:['Our Little Ones','Not in the story, only here to listen to','the main theme in minor, an octave lower','One low string player, and a second one who joins to help.'],hero:['Leave It to Me!','Not in the story, only here to listen to','a drum at x = 0, 1/2 and 3/4 of every beat','The main theme as a march with a galloping drum.'],villain:['Red Eyes','The bear','y = 0, 1 · two notes side by side','The two closest notes there are, and a slow heart: boom-boom, rest.']};
 Object.assign(TUNEINFO,SCENEINFO);
-const FXINFO={accept:['New quest','y = 67 + step(⌊5x⌋)'],done:['Quest complete','the first notes of the main theme'],found:['Found it','y = 84 + 7e^(−3x) · sin(8/x)'],coin:['Next step','y = 83, then 88'],no:['Not enough','y = 55, then 50'],fall:['Falling icicle','y = 88 − 46x²'],freeze:['Time slows','y = 40 + 30/(1 + 9x)'],resume:['Time runs again','y = 40 + 30x³'],
+const FXINFO={siren:['The siren','y = 60 + 13sin²(2πx)'],watch:['Click, on your arm','y = 93, then 98'],transfer:['Into the watch','y = 50 + ⌊30x⌋'],door:['The door','y = 43 − 6x'],accept:['New quest','y = 67 + step(⌊5x⌋)'],done:['Quest complete','the first notes of the main theme'],found:['Found it','y = 84 + 7e^(−3x) · sin(8/x)'],coin:['Next step','y = 83, then 88'],no:['Not enough','y = 55, then 50'],fall:['Falling icicle','y = 88 − 46x²'],freeze:['Time slows','y = 40 + 30/(1 + 9x)'],resume:['Time runs again','y = 40 + 30x³'],
   emperor:['The Emperor','y = 38 − 3⌊3x⌋'],aurora:['Lights in the sky','y = 5cos(3πx) + 2.5cos(9πx) + 1.2cos(27πx)'],dawn:['Morning','y = 62 + step(⌊8x⌋)'],warn:['Blizzard coming','y = 66 + 5tanh(tan((3.3x)³ / 9))'],zip:['Open the bag','y = 60 + √x'],zoom:['Open the map','y = 62 + 13tanh(4x − 1)']};
 const MSHOW={k:'tune',n:'menu',fxT:0,raf:0};
 function openMaths(){const chip=(k,n,t)=>`<button type="button" class="chip" data-mk="${k}" data-mn="${n}" aria-pressed="false">${t}</button>`;
@@ -6641,14 +6720,258 @@ function tvSleep(step){const g=TV.cv.getContext('2d'),R=Math.random,w=TV.wake,W=
   else if(w<0.75){for(let i=0;i<420;i++){const v=R()<0.5;g.fillStyle=v?'rgba(210,255,248,.8)':'rgba(47,143,131,.7)';g.fillRect(R()*W,R()*H,2+R()*9,1+R()*2);}}
   else{const k=Math.min(1,(w-0.75)/0.45),m=w<1.7?'surprised':w<3.4?'happy':w%2.4<1.2?'laugh':'happy';for(let i=0;i<5;i++){g.fillStyle=`rgba(47,143,131,${(.20-.03*i)*k})`;g.fillRect(0,H-9-i*9,W,9);}teffyFace(g,W/2,w>4?H*0.36:H*0.44,w>4?70:86,m,TV.t,voiceOn()?0.8:0,'#7ff3e4',{open:k,lx:w<1.9?Math.sin((w-0.75)*5)*2:0});if(w>4)tvText(g,'GOOD MORNING!',W/2,H-15,18,'#ffffff');}
   g.fillStyle='rgba(4,8,26,.26)';for(let i=0;i<H;i++)g.fillRect(0,i+.5,W,.5);for(let i=0;i<W;i++)g.fillRect(i+.5,0,.5,H);TV.tex.needsUpdate=true;}
+// she calls you: her face, big, and the edges flash
+function tvAlarm(){TV.next=.05;const g=TV.cv.getContext('2d'),W=TV.W,H=TV.H,on=(TV.t*3.2|0)%2;g.setTransform(2,0,0,2,0,0);g.fillStyle='#0a1030';g.fillRect(0,0,W,H);g.fillStyle=on?'#e4572e':'#5a2418';g.fillRect(0,0,W,7);g.fillRect(0,H-7,W,7);g.fillRect(0,0,7,H);g.fillRect(W-7,0,7,H);
+  teffyFace(g,W/2,H*0.44,84,voiceOn()?'worried':'surprised',TV.t,voiceOn()?0.9:0,'#7ff3e4',{lx:Math.sin(TV.t*7)*1.2});for(const s of[-1,1])if(on)tvText(g,'!',W/2+s*66,H/2,44,'#ffd98a');
+  g.fillStyle='rgba(4,8,26,.26)';for(let i=0;i<H;i++)g.fillRect(0,i+.5,W,.5);for(let i=0;i<W;i++)g.fillRect(i+.5,0,.5,H);TV.tex.needsUpdate=true;}
 function tvTick(dt){TV.t+=dt;if((TV.next-=dt)>0)return;const c=camera.position,d=Math.hypot(c.x-TV.x,c.z-TV.z);if(d>150||c.z<TV.z-1||curRoom&&!cut){TV.next=.4;return;}TV.next=TV.wake?.05:d<45?.12:.3;const step=TV.next;
   if(!awake()||TV.wake){tvSleep(step);return;}
+  if(TV.alarm){tvAlarm();return;}
   const P=Math.floor(TV.t/6)%TVPAGES.length;if(P!==TV.page){TV.page=P;TV.k=0;}TV.k+=step;TV.scroll+=step*22;
   const g=TV.cv.getContext('2d');g.setTransform(2,0,0,2,0,0);g.fillStyle='#0a1030';g.fillRect(0,0,TV.W,TV.H);for(let i=0;i<5;i++){g.fillStyle=`rgba(47,143,131,${.10-.016*i})`;g.fillRect(0,TV.H-14-i*9,TV.W,9);}
   g.save();g.globalAlpha=reduce?1:Math.min(1,TV.k*3);TVPAGES[P](g);g.restore();
   g.fillStyle='#e4572e';g.fillRect(0,TV.H-13,TV.W,13);g.font='700 10px "Pixelify Sans",monospace';g.textAlign='left';g.textBaseline='middle';g.fillStyle='#fff';const L=TV.tw||(TV.tw=g.measureText(TVTICK).width);let x=reduce?4:-(TV.scroll%L);for(;x<TV.W;x+=L)g.fillText(TVTICK,x,TV.H-6);
   g.fillStyle='rgba(4,8,26,.26)';for(let i=0;i<TV.H;i+=1)g.fillRect(0,i+.5,TV.W,.5);for(let i=0;i<TV.W;i+=1)g.fillRect(i+.5,0,.5,TV.H);   // the gaps between the lights
   TV.tex.needsUpdate=true;}
+// ======================================================================
+// THE LAST PART OF ANTARCTICA (from MocaCad's script): after every quest of the TEF Station is done, the station goes quiet.
+//   nineScene     two minutes later: nine days fly by without a word. New clothes, the chicks, a siren, and Teffy calls
+//   the quest     THE KEEPER'S WATCH. Headquarters calls (callScene), the Emperor has the watch (hallScene), Teffy gets it (aloneScene),
+//                 one night of sleep, the bag is packed (packScene), Teffy moves into the watch (tadaScene), goodbye (byeScene)
+// Then everything turns white. The Valley of the Beginning is the next map, so until it is there you wake up at the gate again.
+// Flags: wait (seconds since the last quest), arm (2: Teffy lives in the watch on your arm).
+// The pictures of nineScene, tadaScene and byeScene follow the beats of their tunes (tuneT). Without music they follow the clock.
+// ======================================================================
+const WAITQ=120;   // seconds of quiet after the last quest
+const v3n=(x,y,z)=>new THREE.Vector3(x,y,z);
+const watchAct=()=>qAct('watch'),watchDone=()=>QST.done.includes('watch');
+const watchFree=()=>chapter==='free'&&questsOpen()&&awake()&&!watchDone()&&!watchAct()&&!QST.act.length&&QUESTS.every(q=>q.self||QST.done.includes(q.id));
+// a quest step that waits for you at the computer (the sleeping computer has its own way, p77c_wake)
+function useStep(){return QST.act.find(a=>{const s=a.id!=='wake'&&qById(a.id).steps[a.step];return s&&s.do==='use';})||null;}
+function useBtn(){const a=useStep();return a&&qById(a.id).steps[a.step].btn||'Use';}
+const watchSleep=()=>{const a=watchAct(),s=a&&qById('watch').steps[a.step];return !!s&&s.do==='sleep';};
+function watchSlept(){if(watchSleep())advanceQuest(qById('watch'));}
+// the tunes of the scenes that are coming, so they are ready in time
+function watchTunes(){if(cut)return null;if((QST.flags.wait||0)>60&&watchFree())return ['nine','call'];const a=watchAct();return a&&chapter==='free'?[['call','emperor'],['emperor','friend'],['why'],['valley','morning'],['morning','farewell'],['farewell']][a.step]||null:null;}
+// how many seconds of this tune have played. K = {} for one scene; it only goes on, never back. No music: it counts by itself after a moment
+function tuneT(K,name,dt,wait=2.8){const m=MUS.cur;if(!K.own&&ac&&ac.state==='running'&&SET.music>0&&m&&m.n===name){K.c=ac.currentTime-m.at;K.live=1;}
+  else{K.w=(K.w||0)+dt;if(K.live||K.w>wait||!ac||SET.music<=0){K.own=1;K.c=Math.max(0,K.c||0)+dt;}}return K.c==null?-1:K.c;}
+// ---------- the new clothes: a leather jacket in the colour you picked, rugged boots, a scarf, ear muffs and no cap. Glasses and chains stay ----------
+function newClothes(){Object.assign(CFG,{hat:'muffs',jacket:'leather',boots:'rugged',cape:'none',acc:[...new Set([...(CFG.acc||[]),'scarf'])]});saveCfg();buildPlayer();drawPlayerPortrait('neutral');}
+// ---------- the watch when nobody wears it ----------
+function looseWatch(){const g=new THREE.Group(),K=0x2b2f3a,E=0x7c889b;box(g,0.36,0.36,0.10,E,0,0,0);box(g,0.31,0.31,0.05,0x0c0f16,0,0,0.04,false);for(const s of[-1,1])for(const q of[-1,1])box(g,0.05,0.05,0.10,0xb9c0cc,s*0.155,q*0.155,0.01,false);box(g,0.05,0.10,0.05,0xf2c037,-0.20,0,0.01,false);
+  for(const s of[-1,1]){box(g,0.24,0.30,0.05,K,0,s*0.31,-0.02);box(g,0.20,0.10,0.05,K,0,s*0.50,-0.02);}box(g,0.26,0.05,0.07,0xb9c0cc,0,0.46,-0.01,false);
+  const m=new THREE.Mesh(PLANE,new THREE.MeshBasicMaterial({color:0x0b1a18,toneMapped:false,fog:false}));m.scale.set(0.26,0.26,1);m.position.z=0.068;g.add(m);outline(g,0.02);g.userData.noDev=true;return g;}
+const DESKW=(()=>{const g=looseWatch();QK.g.add(g);g.position.set(-0.80,0.83,0.26);g.rotation.set(-Math.PI/2,0,0.25);g.scale.setScalar(0.8);g.visible=false;return g;})();
+const FLYW=(()=>{const g=looseWatch();scene.add(g);g.visible=false;return g;})();
+// light: a soft disc and turning rays
+const WGLOW=(()=>{const mk=f=>{const c=document.createElement('canvas');c.width=c.height=128;f(c.getContext('2d'));const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false,fog:false,blending:THREE.AdditiveBlending}));s.visible=false;s.userData.noDev=true;scene.add(s);return s;};
+  const soft=mk(x=>{const q=x.createRadialGradient(64,64,4,64,64,64);for(let i=0;i<=10;i++)q.addColorStop(i/10,`rgba(255,255,255,${(0.95*Math.pow(1-i/10,2.6)).toFixed(3)})`);x.fillStyle=q;x.fillRect(0,0,128,128);}),
+    rays=mk(x=>{x.translate(64,64);for(let i=0;i<12;i++){x.rotate(Math.PI/6);const q=x.createLinearGradient(0,-14,0,-62);q.addColorStop(0,'rgba(255,255,255,.9)');q.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=q;x.beginPath();x.moveTo(-2,-12);x.lineTo(i%2?-5:-9,-62);x.lineTo(i%2?5:9,-62);x.lineTo(2,-12);x.fill();}});soft.renderOrder=3;rays.renderOrder=3;
+  const dim=new THREE.Sprite(new THREE.SpriteMaterial({color:0x04120d,transparent:true,depthWrite:false,fog:false}));dim.visible=false;dim.renderOrder=2;dim.userData.noDev=true;scene.add(dim);   // the room goes dark round the watch, so its light can shine
+  return {soft,rays,dim,put(s,p,size,col,a,rot){s.visible=a>0.01;if(!s.visible)return;s.position.copy(p);s.scale.set(size,size,1);s.material.color.setHex(col);s.material.opacity=a;s.material.rotation=rot||0;},off(){soft.visible=rays.visible=dim.visible=false;}};})();
+// ---------- the little square screen. WS.m: dark, dot, static, eyes, lit (Ta da!), idle ----------
+const WS={m:'dark',t:0,tk:0,mood:'happy',lx:0,open:1};
+function watchPaint(){if(!WATCH.cv)return;const x=WATCH.cv.getContext('2d'),W=160,t=time,R=Math.random,m=WS.m,lit=m==='lit'||m==='idle'||m==='eyes';x.globalAlpha=1;x.shadowBlur=0;
+  if(!lit){x.fillStyle='#071019';x.fillRect(0,0,W,W);const g=x.createLinearGradient(0,0,W,W);g.addColorStop(0.18,'rgba(150,190,200,0)');g.addColorStop(0.34,'rgba(150,190,200,.22)');g.addColorStop(0.46,'rgba(150,190,200,.05)');g.addColorStop(0.55,'rgba(150,190,200,0)');x.fillStyle=g;x.fillRect(0,0,W,W);
+    if(m==='dot'){x.fillStyle=(WS.t*2.9|0)%2?'#3dff8a':'#0d3b25';x.fillRect(74,74,12,12);}
+    if(m==='static')for(let i=0;i<130;i++){x.fillStyle=R()<0.5?'rgba(170,255,205,.75)':'rgba(20,110,80,.8)';x.fillRect(R()*W,R()*W,6+R()*34,3+R()*4);}}
+  else{   // the green of the old computer: she looks just the way she does over there
+    const hot=m==='lit'?Math.max(0,1-WS.t/0.5):0;x.fillStyle='#04211a';x.fillRect(0,0,W,W);const g=x.createRadialGradient(80,78,8,80,78,104);g.addColorStop(0,m==='eyes'?'rgba(30,150,96,.28)':'rgba(44,220,130,.55)');g.addColorStop(1,'rgba(10,80,56,.10)');x.fillStyle=g;x.fillRect(0,0,W,W);
+    x.shadowColor='#2bff7e';x.shadowBlur=LITE?0:9;const ta=m==='lit'&&WS.t<2.9,b=ta?Math.abs(Math.sin(WS.t*9))*5:0;teffyFace(x,80,(ta?64:80)-b,ta?112:122,WS.mood,t,voiceOn()||CRT.say>0?0.9:0,'#c4ffdb',{lx:WS.lx,open:WS.open});x.shadowBlur=0;
+    if(ta){const k=Math.min(1,WS.t/0.16);x.font=`700 ${Math.round(34*(0.4+0.6*k))}px "Pixelify Sans",monospace`;x.textAlign='center';x.textBaseline='middle';x.fillStyle='#ffffff';x.fillText('TA DA!',80,134);}
+    if(hot>0){x.fillStyle=`rgba(235,255,243,${hot.toFixed(2)})`;x.fillRect(0,0,W,W);}}
+  x.fillStyle='rgba(0,0,0,.16)';for(let y=0;y<W;y+=5)x.fillRect(0,y,W,2);WATCH.tex.needsUpdate=true;}
+// where the watch on the arm is: p = its middle, n = out of the glass, h = towards the hand (up on its screen), s = to the side
+function watchAt(){if(!P.watch)return null;player.updateMatrixWorld(true);const s=P.watch.userData.scr,q=new THREE.Quaternion();P.watch.getWorldQuaternion(q);return {p:s.getWorldPosition(v3n(0,0,0)),n:v3n(0,0,1).applyQuaternion(q),h:v3n(0,-1,0).applyQuaternion(q),s:v3n(1,0,0).applyQuaternion(q)};}
+function watchCam(n,h,s,fov,drop){const w=watchAt();if(!w)return;camCut.pos.copy(w.p).addScaledVector(w.n,n).addScaledVector(w.h,h).addScaledVector(w.s,s);camCut.look.copy(w.p).addScaledVector(w.h,-(drop||0));camCut.fov=fov;}
+// the arm comes up in front of you, the way you look at a watch
+const armUp=()=>{P.armL.rotation.set(-1.50,0,0.05);P.head.rotation.set(0.34,0.2,0);return null;};
+// very close to the arm: nothing else of you may stand in front of the lens. The sleeve is longer then, so you never see where it ends
+const HIDB=[],onlyArm=v=>{armOnly=v;while(HIDB.length)HIDB.pop().visible=true;const L=P.armL;if(L.userData.ext){L.userData.ext.forEach(m=>L.remove(m));L.userData.ext=null;}
+  if(v){P.bd.children.forEach(c=>{if(c.visible&&c!==L){c.visible=false;HIDB.push(c);}});const c=CLOTH[CFG.jacketC],m=box(L,CFG.jacket==='puffer'?0.32:0.26,0.95,0.3,CFG.jacket==='leather'?leather(c):c,0,0.45,0),o=new THREE.Mesh(BOX,OL);o.scale.set(m.scale.x+0.05,1.0,0.35);o.position.copy(m.position);L.add(o);L.userData.ext=[m,o];}};
+QFLAG.arm=v=>{armWatch=v|0;buildPlayer();if(v){WS.m='idle';WS.mood='happy';WS.open=1;WS.lx=0;watchPaint();}};
+// ---------- the siren: two orange lamps beside the big screen ----------
+const SLAMP=(()=>{const g=grp(scene,TV.x,TV.y,TV.z);g.rotation.y=CSTN.rot;const L=[];for(const s of[-1,1]){box(g,0.34,0.14,0.34,0x20242f,s*2.9,2.02,-0.1);const m=new THREE.Mesh(BOX,new THREE.MeshBasicMaterial({color:0x6b2a14,toneMapped:false}));m.scale.set(0.26,0.34,0.26);m.position.set(s*2.9,2.24,-0.1);g.add(m);const h=WGLOW.soft.clone();h.material=WGLOW.soft.material.clone();h.material.blending=THREE.NormalBlending;h.material.color.setHex(0xff7a1e);h.position.copy(m.position);h.position.z+=0.3;h.visible=false;g.add(h);L.push({m,h});}g.userData.noDev=true;return {g,L};})();
+function sirenLight(t,big=1){SLAMP.L.forEach((l,i)=>{const k=t<0?0:Math.pow(Math.max(0,Math.sin(t*6.6+i*Math.PI)),1.6);l.m.material.color.setHex(k>0.25?0xffb04a:0x6b2a14);l.h.visible=k>0.03;l.h.material.opacity=k;l.h.scale.setScalar((2.6+3.4*k)*big);});}
+// like qPlay, but a new picture is complete from its very first frame: people stand where they belong, and so does the camera
+function wPlay(L,done,score){L.forEach(s=>{const f=s.start;s.start=function(){if(f)f.call(this);if(ownPose)ownPose(0);if(this.update)this.update(0,0);};});qPlay(L,done,score);}
+// ---------- nine days ----------
+const sayT=(id,text,ms,who='station')=>{voice(id);caption(text,ms,who);};
+function nineScene(next){const K={},wx=WEA.force,X=PLAZA.x+4,Z=PLAZA.z+27,Y=0.35;if(BINO.on)binoToggle();if(SKATE.on)skateToggle();if(SLED.on)sledToggle();
+  const behind=D=>{const f=fwdOf(tv());camCut.pos.set(X-f.x*D+f.z*1.15,GY+2.7,Z-f.z*D-f.x*1.15);camCut.look.set(X+f.x*12+f.z*0.4,GY+2.2,Z+f.z*12-f.x*0.4);camCut.fov=40;};   // over your shoulder: the station, far away, and its lights
+  const wide=c=>{const k=Math.max(0,c)/22.5;camCut.pos.set(-20-9*k,GY+36-5*k,14);camCut.look.set(-118,GY+2,14-4*k);camCut.fov=52-3*k;};
+  const clearDay=t=>{DAY.t=t;NIGHT.force=null;NIGHT.k=cycleK();WEA.force='clear';WEA.k='clear';Object.assign(WEA.cur,WXDEF.clear);WEA.aur=0;SUNDIR.copy(SUNT);};
+  const at=()=>{player.position.set(X,standY(X,Z),Z);player.rotation.y=Y;},tv=()=>Math.atan2(TV.x-X,TV.z-Z);
+  wPlay([{dur:0.45,start(){fade(1,380);cutRoom=curRoom;camPut(camHere());}},
+    {start(){cutRoom=null;clearDay(300);at();this.tt=0;fade(0,900);},until(){return this.sk||K.c>=0;},skip(){this.sk=1;},update(t,dt){this.tt+=dt;tuneT(K,'nine',dt);clearDay(300);wide(0);}},
+    // one bar of the music for every day: noon, sunset, night, sunrise, noon
+    {start(){caption('Day after day went by, without any news from the station.',5200);},until(){return this.sk||K.c>=22.5;},skip(){this.sk=1;},update(t,dt){const c=tuneT(K,'nine',dt),k=Math.min(9,Math.max(0,c)/2.5),i=Math.floor(k),u=k-i,s=u<0.5?2*u*u:1-Math.pow(-2*u+2,2)/2;clearDay((300+1200*(0.55*u+0.45*s))%1200);wide(c);}},
+    // from the boots up to the face: new clothes
+    {dur:5.0,start(){clearDay(300);newClothes();stageZone(X,Z,7);at();cubs.forEach((c,i)=>{c.lead=c.trail=c.flee=c.slide=false;c.settled=true;c.seq=null;c.runIn=null;c.ownY=false;c.spot=v3n(X+Math.sin(Y+(i?1.5:-1.5))*2.6,GY,Z+Math.cos(Y+(i?1.5:-1.5))*2.6);c.g.position.copy(c.spot);c.g.visible=true;});mfx('coin',.5);},
+      update(t){const p=player.position,k=ease(k01(t-0.7,2.7)),q=ease(k01(t-3.3,1.7)),y=Y,f=fwdOf(y+0.30-0.42*k),D=2.7+0.9*k+1.7*q;camCut.pos.set(p.x+f.x*D,p.y+0.42+1.75*k-0.1*q,p.z+f.z*D);camCut.look.set(p.x,p.y+0.34+1.72*k-0.45*q,p.z);camCut.fov=42+2*q;}},
+    // the last quiet moment
+    {dur:2.4,start(){chirp(4);pHappy=2;ownPose=()=>{P.head.rotation.set(0.28,0.5,0);P.armR.rotation.set(-0.7+Math.sin(time*6)*0.12,0,-0.1);return null;};setTimeout(()=>{if(cut)chirp(7);},700);cubs.forEach(c=>c.happy=1.3);},update(t){const p=player.position,f=fwdOf(Y+0.1);camCut.pos.set(p.x+f.x*5.4,p.y+1.75,p.z+f.z*5.4);camCut.look.set(p.x,p.y+1.35,p.z);camCut.fov=44-1.5*ease(t/2.4);}},
+    {dur:3.4,start(){ownPose=null;pHappy=0;face='shocked';if(!mfx('siren'))rumbleSnd(3,.1);this.y=player.rotation.y;cubs.forEach(c=>{c.sqv=-7;});},update(t){const p=player.position;sirenLight(t);if(t<1.25){const f=fwdOf(Y+0.1),k=outExpo(k01(t-0.1,0.5));camCut.pos.set(p.x+f.x*(5.4-2.3*k),p.y+1.75+0.25*k,p.z+f.z*(5.4-2.3*k));camCut.look.set(p.x,p.y+1.35+0.5*k,p.z);camCut.fov=43;}
+        else{const q=t-1.25;player.rotation.y=lerpA(this.y,tv(),ease(k01(q,0.6)));sirenLight(t,3);behind(5.4-0.3*q);}}},
+    {dur:5.4,start(){TV.alarm=true;TV.next=0;this.n=0;},update(t){sirenLight(t+3.4);if(t>1.0&&!this.n){this.n=1;mfx('siren',.55);}if(t>1.5&&this.n===1){this.n=2;sayT('w_hurry','Voyager! Hurry, come to the station!',3300);}const [ox,oz]=toWorld(CSTN,0,9),o=Math.atan2(ox-CSTN.x,oz-CSTN.z);orbitAt(v3n(TV.x,TV.y,TV.z),o-0.5+0.05*t,17-1.1*t,-2.6+0.2*t,-1.4+0.2*t);camCut.pos.y=Math.max(camCut.pos.y,groundY(camCut.pos.x,camCut.pos.z)+1.5);camCut.fov=46;}},
+    {dur:2.1,start(){caption('');face=null;setPMood('determined');player.rotation.y=tv();const f=fwdOf(tv());this.go=0;this.f=f;},update(t){sirenLight(t+8.8);const f=this.f,p=player.position;if(t>0.75&&!this.go){this.go=1;autoWalk={a:p.clone(),b:v3n(p.x+f.x*7.5,0,p.z+f.z*7.5),t:0,dur:1.35};}sirenLight(t+8.8,3);behind(4.8);}}
+  ],()=>{autoWalk=null;TV.alarm=false;TV.page=-1;sirenLight(-1);WEA.force=wx||null;WEA.k='clear';WEA.t=90;QST.flags.wait=WAITQ;const p=player.position,f=fwdOf(tv());p.set(X+f.x*7.5,0,Z+f.z*7.5);p.y=standY(p.x,p.z);player.rotation.y=tv();camYaw=tv();camPos.copy(p);if(next)next();else acceptQuest(qById('watch'));},'nine');}
+// ---------- the call ----------
+const atDesk=()=>{cutRoom=CSTN;player.position.set(QK.x+0.1,QK.y,QK.z+1.15);player.rotation.y=Math.PI+CSTN.rot;};
+const talkStep=(id,cam,o={})=>({start(){this.tt=0;o.start&&o.start.call(this);talk(id);},until(){return this.tt>0.1&&!dOpen;},update(t,dt){this.tt=t;cam(t,dt,this);}});
+function callScene(q){wPlay([{dur:1.5,start(){atDesk();CRT.solo='surprised';},update(t){deskCam(ease(t/1.6));}},
+  talkStep('w_hq_1',()=>deskCam(1),{start(){CRT.solo=null;}})],()=>{CRT.solo=null;advanceQuest(q);},'call');}
+// who is in the picture while people talk: the one who speaks, or you, while you choose your answer
+const WHOSE={id:'',you:false};
+function whose(){const b=$('ch').firstChild;if(WHOSE.id!==CRT.nid){WHOSE.id=CRT.nid;WHOSE.you=false;}if(b&&!/^Go on$/.test(b.textContent))WHOSE.you=true;return WHOSE.you?'you':talkWith;}
+// ---------- the Emperor and the watch ----------
+function hallScene(next){const R=ROOMS.find(r=>r.kind==='big'),W=-Math.PI/2,GH=()=>GI.head.getWorldPosition(v3n(0,0,0)),L=lantern.intensity,fl=GI.fl[0],f0=fl.position.clone(),r0=fl.rotation.clone(),X=IG.x,Z=IG.z,eh=(elderHome||elder.position).clone();
+  const two=()=>{const g=GH(),h=headPos(),m=g.clone().lerp(h,0.5);camCut.pos.set(m.x+0.25,m.y-0.3,Z+4.3);camCut.look.set(m.x+0.25,m.y-0.2,Z);camCut.fov=50;},
+    low=t=>{const g=GH();camCut.pos.set(X+3.9,GY+1.5,Z+3.9);camCut.look.set(g.x+0.1,g.y-0.5,g.z);camCut.fov=54-Math.min(5,t*0.5);},
+    you=()=>{const h=headPos();camCut.pos.set(h.x-2.9,h.y+0.55,Z+1.9);camCut.look.set(h.x,h.y-0.05,h.z);camCut.fov=44;},
+    eld=(t,z=0)=>{const e=elder.position;camCut.pos.set(e.x+3.4-z*1.2,GY+2.7,e.z+3.1-z*1.0);camCut.look.set(e.x+0.1,GY+2.45,e.z);camCut.fov=46-z*4;};
+  // the Elder comes in behind you, bent down in the low tunnel, and stands up beside you
+  const EP=[[X+IGR+0.4,Z-0.1],[X+5.0,Z-0.6],[X+3.6,Z-2.3],[X+2.0,Z-3.5]],E1={t:-1};
+  const elderIn=dt=>{if(E1.t<0)return;E1.t=Math.min(3.1,E1.t+dt);const k=E1.t/3.1*3,i=Math.min(2,Math.floor(k)),u=k-i,a=EP[i],b=EP[i+1];elder.position.set(a[0]+(b[0]-a[0])*u,GY,a[1]+(b[1]-a[1])*u);const go=E1.t<3.1;elderWalk=go;elder.scale.y=0.66+0.34*ease(k01(E1.t-1.3,0.9));elderYaw=lerpA(elderYaw,go?Math.atan2(b[0]-a[0],b[1]-a[1]):Math.atan2(player.position.x-elder.position.x,player.position.z-elder.position.z),Math.min(1,dt*7));};
+  const talkCam=(t,dt,st)=>{const w=whose();if(CRT.nid==='w_e_2'&&E1.t<0){E1.t=0;elder.visible=true;elder.position.set(EP[0][0],GY,EP[0][1]);elderYaw=W;}elderIn(dt);
+    if(E1.t>=3.1&&(CRT.nid==='w_e_5'||CRT.nid==='w_e_4')){st.e5=(st.e5||0)+(CRT.nid==='w_e_5'?dt:0);const T=st.e5>3.2?giant.position:player.position;elderYaw=lerpA(elderYaw,Math.atan2(T.x-elder.position.x,T.z-elder.position.z),Math.min(1,dt*4));}
+    if(w!==st.w){st.w=w;st.w0=t;}const q=t-st.w0;if(w==='you')(st.ny=CRT.nid==='w_e_1'?1:0)?two():you();else if(w==='giant')low(q);else eld(q);if(w==='elder'&&E1.t<3.1&&E1.t>=0){camCut.pos.set(X+1.0,GY+2.5,Z+3.4);camCut.look.set(mixN(X+4.6,elder.position.x,0.55),GY+1.9,mixN(Z-0.6,elder.position.z,0.55));camCut.fov=54;}};
+  D.w_e_5.t=CFG.body==='girl'?W5.replace('his request, since he','her request, since she'):W5;
+  wPlay([{dur:0.4,start(){fade(1,340);cutRoom=curRoom;camPut(camHere());}},
+    // the Emperor's own view: somebody small is standing in his door
+    {dur:3.3,start(){cutRoom=R;fade(0,500);mfx('emperor');lantern.intensity=0.7;elder.visible=false;giantLook=0;giantLean=0;player.position.set(X+IGR+0.9,GY,Z);player.rotation.y=W;autoWalk={a:player.position.clone(),b:v3n(X+2.7,0,Z),t:-0.35,dur:2.5};},
+      update(t){const k=ease(t/3.3);camCut.pos.set(X-1.6-0.5*k,GY+5.3-0.2*k,Z+3.3);camCut.look.set(X+3.4-0.5*k,GY+1.6,Z-0.5);camCut.fov=56-4*k;}},
+    talkStep('w_e_1',talkCam,{start(){autoWalk=null;player.position.set(X+2.7,GY,Z);player.rotation.y=W;giantLean=0.32;}}),
+    // a full moment of silence: the Elder's curious eyes, then the Emperor, who thinks about it
+    {dur:4.6,start(){E1.t=3.1;elderWalk=false;elder.visible=true;elder.scale.y=1;elder.position.set(EP[3][0],GY,EP[3][1]);elderYaw=Math.atan2(giant.position.x-elder.position.x,giant.position.z-elder.position.z);elderMood='question';windSnd(5);},
+      update(t){if(t<1.9){const e=elder.position,f=fwdOf(elderYaw+0.5);camCut.pos.set(e.x+f.x*3.0,GY+2.95,e.z+f.z*3.0);camCut.look.set(e.x,GY+2.75,e.z);camCut.fov=40-1.5*t;}else{const g=GH(),q=t-1.9;giantLook=0.35*ease(k01(q-0.2,1.1));giantLean=0.32-0.16*ease(k01(q,1.6));camCut.pos.set(g.x+3.9-0.25*q,g.y-0.5,g.z+2.7-0.1*q);camCut.look.set(g.x,g.y+0.15,g.z);camCut.fov=48;}}},
+    {dur:2.0,start(){elderMood='neutral';},update(t){const g=GH();giantLook=0.35-0.35*ease(k01(t-0.6,1.2));camCut.pos.set(g.x+3.1-0.2*t,g.y-0.5,g.z+2.4);camCut.look.set(g.x,g.y+0.15,g.z);camCut.fov=48;}},
+    talkStep('w_e_6',(t,dt,st)=>{const w=whose();if(CRT.nid==='w_e_7'){giantLean=Math.min(0.32,giantLean+dt*0.2);two();}else low(t);}),
+    // he gives it to you
+    {dur:4.4,start(){giantLean=0.32;FLYW.visible=true;FLYW.rotation.set(0,0,0);this.n=0;elderMood='happy';},update(t){const k=ease(k01(t-0.1,0.9)),b=ease(k01(t-2.0,0.7)),u=ease(k01(t-1.25,0.7)),h=headPos();fl.position.set(f0.x+0.35*k*(1-b),f0.y+0.55*k*(1-b),f0.z+1.25*k*(1-b));fl.rotation.set(r0.x-1.25*k*(1-b),0,r0.z*(1-k*(1-b)));
+        const A=v3n(giant.position.x+2.75*k,GY+2.0+0.6*k,Z+1.3),B=v3n(player.position.x,h.y+1.35,Z);FLYW.position.lerpVectors(A,B,u);FLYW.position.y+=Math.sin(u*Math.PI)*0.35+(u>=1?Math.sin(t*4)*0.04:0);FLYW.scale.setScalar(k*(1.5+0.35*Math.sin(u*Math.PI)));FLYW.rotation.y=u*Math.PI*2+(u>=1?0.35*Math.sin(t*1.6):0);
+        if(u>0.7&&!this.n){this.n=1;if(!mfx('found'))foundSnd();pHappy=3;ownPose=holdUp;}WGLOW.put(WGLOW.soft,FLYW.position.clone().add(v3n(0,0,-0.35)),2.6,0xffd98a,k*0.55);WGLOW.put(WGLOW.rays,FLYW.position.clone().add(v3n(0,0,-0.35)),3.0,0xffd98a,u>=1?0.6:0,t*0.7);
+        const g=GH(),m=g.clone().lerp(h,0.55);camCut.pos.set(m.x+0.3,m.y+0.1,Z+4.7-0.4*ease(k01(t-1.4,2.4)));camCut.look.set(m.x+0.3+0.5*u,m.y+0.2,Z);camCut.fov=52;}},
+    talkStep('w_e_8',(t,dt,st)=>{const w=whose();if(w!==st.w){st.w=w;st.w0=t;}if(w==='giant')low(t-st.w0);else{elderYaw=lerpA(elderYaw,Math.atan2(player.position.x-elder.position.x,player.position.z-elder.position.z),Math.min(1,dt*4));eld(t);}},{start(){FLYW.visible=false;WGLOW.off();ownPose=null;fl.position.copy(f0);fl.rotation.copy(r0);elderMood='neutral';}}),
+    {dur:0.45,start(){fade(1,380);}}
+  ],()=>{FLYW.visible=false;WGLOW.off();fl.position.copy(f0);fl.rotation.copy(r0);autoWalk=null;giantLean=0;giantLook=0;lantern.intensity=L;elder.scale.y=1;elder.visible=true;elder.position.copy(eh);elderYaw=null;elderWalk=false;elderMood='neutral';SLEEP.told=true;if(DAY.t<585||DAY.t>1130)DAY.t=585;NIGHT.k=cycleK();fade(0,600);next();},'hall');}
+// ---------- Teffy alone with the watch ----------
+function giveWatch(q){DESKW.visible=true;popSnd();talk('w_t_4');}
+function aloneScene(next){const R=CSTN,[dx,dz]=toWorld(R,1.4,1.75),[ox,oz]=toWorld(R,1.4,3.3),f=fwdOf(R.rot),sd=rightOf(R.rot);
+  const scr=(D,y,x,fov)=>{camCut.pos.set(QK.g.position.x+f.x*D+sd.x*x,QK.y+y,QK.g.position.z+f.z*D+sd.z*x);camCut.fov=fov;};
+  wPlay([{dur:2.2,start(){atDesk();if(DAY.t<640||DAY.t>1130)DAY.t=640;NIGHT.k=cycleK();CRT.solo='happy';DESKW.visible=true;pHappy=2;ownPose=()=>{P.armR.rotation.set(0,0,2.5+Math.sin(time*10)*0.4);pb.rotation.z=Math.sin(time*5)*0.04;return null;};},update(t){deskCam(0.6*ease(t/2.2));}},
+    // you go. The picture stays
+    {dur:3.0,start(){ownPose=null;const p=player.position;autoWalk={a:p.clone(),b:v3n(dx,0,dz),t:0,dur:1.5};},update(t){if(t>1.5&&!this.o){this.o=1;autoWalk={a:v3n(dx,0,dz),b:v3n(ox,0,oz),t:0,dur:0.8};}if(t>2.3&&!this.d){this.d=1;autoWalk=null;player.visible=false;roomDim=0.16;clickSnd();if(!mfx('door'))thudSnd();}
+        const [cx,cz]=toWorld(R,-2.1,-1.5),[lx,lz]=toWorld(R,0.9,1.6);camCut.pos.set(cx,QK.y+2.35,cz);camCut.look.set(lx,QK.y+1.35,lz);camCut.fov=66;}},
+    // only she and the watch. Angry, upset, sad
+    {dur:11.4,start(){player.visible=false;roomDim=0.16;this.n=0;},update(t){const k=ease(k01(t-0.6,8.2));scr(3.0-1.35*k,1.75+0.10*k,-0.42*(1-k),46-3*k);camCut.look.set(QK.g.position.x-0.34*(1-k)*sd.x,QK.y+1.36+0.33*k,QK.g.position.z-0.34*(1-k)*sd.z);
+        CRT.solo=t<1.5?'neutral':t<4.3?'determined':t<6.7?'worried':'sad';if(t>2.5&&!this.n){this.n=1;CRT.say=5.0;sayT('w_t_5',"If he knew that this watch could be used to transfer me, why didn't he do it?",7400);}if(t>9.9&&this.n===1){this.n=2;fade(1,1400);}}}
+  ],()=>{CRT.solo=null;roomDim=1;SLEEP.told=true;player.visible=true;caption('');const [sx,sz]=toWorld(R,1.4,3.9+R.stairs.len+1.2);player.position.set(sx,standY(sx,sz),sz);player.rotation.y=R.rot;camYaw=R.rot;camPos.copy(player.position);if(DAY.t<640||DAY.t>1130)DAY.t=640;NIGHT.k=cycleK();fade(0,900);next();},'alone');}
+// ---------- the next morning: the bag ----------
+const PACKB=(()=>{const g=new THREE.Group(),C1=0x2f8f83,C2=0x23675f;box(g,0.95,0.85,0.55,C1,0,0.44,0);box(g,0.7,0.42,0.16,C2,0,0.30,0.34);box(g,0.5,0.05,0.04,0xf2c037,0,0.46,0.43,false);for(const s of[-1,1])box(g,0.12,0.6,0.1,C2,s*0.3,0.42,-0.31);const l=grp(g,0,0.88,-0.26);box(l,0.98,0.12,0.6,C2,0,0.05,0.27);box(l,0.16,0.2,0.05,0xf2c037,0,-0.06,0.58,false);outline(g,0.03);g.visible=false;g.userData.noDev=true;scene.add(g);return {g,l,s:[0,1,2].map(()=>{const s=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,fog:false}));s.visible=false;scene.add(s);return s;})};})();
+function packScene(next){const R=curRoom||roomAt(player.position.x,player.position.z),p=player.position,things=['rod','binoculars','feather'].filter(k=>ITEMS[k]&&ICONS[k]);let f=fwdOf(player.rotation.y),B=v3n(0,0,0);
+  wPlay([{dur:5.0,start(){cutRoom=R;this.n=0;f=fwdOf(player.rotation.y);{const r=rightOf(player.rotation.y);B.set(p.x+f.x*1.0-r.x*0.25,p.y,p.z+f.z*1.0-r.z*0.25);}PACKB.g.visible=true;PACKB.g.position.copy(B);PACKB.g.rotation.y=player.rotation.y+0.25;PACKB.g.scale.setScalar(0.8);ownPose=()=>{const w=Math.sin(time*9);pb.rotation.x=0.34;P.head.rotation.x=0.18;P.armL.rotation.set(-1.15+w*0.25,0,0.12);P.armR.rotation.set(-1.15-w*0.25,0,-0.12);return -0.06;};},
+     update(t){PACKB.l.rotation.x=t<3.5?-2.0:-2.0*(1-ease(k01(t-3.5,0.3)));things.forEach((id,i)=>{const s=PACKB.s[i],q=(t-0.35-i*0.95)/0.9;if(q>0&&!s.visible&&q<1){s.visible=true;s.material.map=heldTex(id);s.material.needsUpdate=true;}if(q>=1&&s.visible){s.visible=false;popSnd();PACKB.g.scale.y=0.7;}if(s.visible){const sd=i%2?1:-1,y=B.y+1.5-0.8*q*q+0.75*Math.sin(Math.min(1,q)*Math.PI);s.position.set(B.x+(1-q)*sd*1.5*f.z,y,B.z-(1-q)*sd*1.5*f.x);s.scale.setScalar(0.85*Math.min(1,0.2+q*4)*(1-0.45*q*q));}});PACKB.g.scale.y+=(0.8-PACKB.g.scale.y)*0.2;if(t>3.75&&!this.n){this.n=1;clickSnd();}
+       const r=rightOf(player.rotation.y),k=ease(t/4.6);camCut.pos.set(p.x+f.x*3.7+r.x*(1.7-0.5*k),p.y+2.35,p.z+f.z*3.7+r.z*(1.7-0.5*k));camCut.look.set(p.x+f.x*0.4,p.y+1.2,p.z+f.z*0.4);camCut.fov=60-3*k;}},
+    // on your back, and off you go
+    {dur:1.9,start(){PACKB.g.visible=false;ownPose=null;if(!(CFG.acc||[]).includes('bag')){CFG.acc=[...(CFG.acc||[]),'bag'];saveCfg();buildPlayer();}setPMood('happy');popSnd();},update(t){camFront(3.3-0.3*ease(t/1.9),0.5,0.1);camCut.fov=48;}}
+  ],()=>{PACKB.g.visible=false;PACKB.s.forEach(s=>s.visible=false);next();},'pack');}
+// ---------- TA DA: Teffy lives in the watch now ----------
+const TADA=16*60/116;   // the brass comes in here
+function tadaScene(next){const K={},b=60/116,S={};
+  const R=CSTN,stand=(lx=1.15,lz=0.9,a=-1)=>{const [x,z]=toWorld(R,lx,lz);player.position.set(x,QK.y,z);player.rotation.y=R.rot+a*Math.PI/2;},hide=onlyArm,grab=()=>{const w=ease(k01(K.c-0.45,0.5))*(1-ease(k01(K.c-1.25,0.6)));P.armR.rotation.set(-0.55-0.75*w-0.6*ease(k01(K.c-1.25,0.6)),0,0.25*w);P.head.rotation.x=0.3;return null;};
+  wPlay([{dur:0.2,start(){atDesk();CRT.solo='laugh';armWatch=1;buildPlayer();P.watch.visible=false;WS.m='dark';WS.t=0;watchPaint();DESKW.visible=true;S.d=DESKW.getWorldPosition(v3n(0,0,0));},update(){deskCam(0.2);K.c=-1;}},
+    // the watch is on the desk. You take it
+    {start(){ownPose=grab;},until(){return this.sk||K.c>=4*b;},skip(){this.sk=1;},update(t,dt){const c=tuneT(K,'morning',dt,2.2);deskCam(0.2+0.5*ease(k01(c,2)));const u=ease(k01(c-1.15,0.75));if(u>0){if(!FLYW.visible){FLYW.visible=true;DESKW.visible=false;popSnd();}const h=headPos();FLYW.position.lerpVectors(S.d,v3n(h.x+0.35,h.y-0.35,h.z-0.95),u);FLYW.rotation.set(-Math.PI/2*(1-u)-0.15*u,Math.PI*u,0);FLYW.scale.setScalar(0.8+0.25*u);}}},
+    // your arm, close. The watch goes on: click!
+    {start(){stand();ownPose=armUp;hide(true);this.n=0;},until(){return this.sk||K.c>=8*b;},skip(){this.sk=1;},update(t,dt){const c=tuneT(K,'morning',dt),w=watchAt(),k=k01(c-4*b,2*b),e=k*k*(3-2*k),on=c>=6*b;if(!w)return;
+        FLYW.visible=!on;if(!on){FLYW.position.copy(w.p).addScaledVector(w.n,1.05*(1-e)).addScaledVector(w.s,0.55*(1-e)).addScaledVector(w.h,-0.25*(1-e));P.watch.getWorldQuaternion(FLYW.quaternion);FLYW.rotateZ(Math.PI+0.7*(1-e));FLYW.scale.setScalar(1);}
+        else if(!this.n){this.n=1;P.watch.visible=true;clickSnd();if(!mfx('watch',.9))beep(1400,.08,.03);}if(on)P.watch.scale.setScalar(1+0.22*Math.max(0,1-(c-6*b)/0.22));watchCam(1.42-0.16*k01(t,4),-0.46,0.14-0.05*k01(t,4),44,0.04);}},
+    // the square screen, dark. A dot. Static. Two eyes
+    {start(){P.watch.scale.setScalar(1);WS.m='dark';FLYW.visible=false;P.watch.visible=true;this.n=0;},until(){return this.sk||K.c>=TADA;},skip(){this.sk=1;},update(t,dt){const c=tuneT(K,'morning',dt),q=c-8*b;const m=q<1.0?'dark':q<2.0?'dot':q<2.45?'static':'eyes';if(m!==WS.m){WS.m=m;WS.t=0;if(m==='dot')mfx('transfer',.8);if(m==='static')crtSnd(true);}
+        if(m==='eyes'){const u=q-2.45;WS.mood=u<1.25?'surprised':'shut';WS.open=ease(k01(u,0.3));WS.lx=u<0.4?0:u<0.75?-1.8:u<1.15?1.8:0;}const k=ease(k01(q,2.6));watchCam(1.26-0.72*k,-0.46+0.32*k,0.09*(1-k),44-6*k,0.04*(1-k));{const w=watchAt();WGLOW.put(WGLOW.dim,w.p.clone().addScaledVector(w.n,-0.24),9,0x04120d,0.72*ease(k01(q-0.9,1.6)));WGLOW.put(WGLOW.soft,w.p.clone().addScaledVector(w.n,-0.13),1.3,0x3dff8a,m==='eyes'?0.4:0);}WS.now=1;}},
+    // TA DA!
+    {start(){WS.m='lit';WS.t=0;WS.mood='laugh';WS.open=1;WS.lx=0;this.n=0;voice('w_t_7');caption('Ta da!',2500,'station');CRT.say=1.4;pHappy=5;},until(){return this.sk||K.c>=TADA+3.0;},skip(){this.sk=1;},update(t,dt){tuneT(K,'morning',dt);const w=watchAt(),k=outExpo(k01(t,0.45)),d=0.54+0.40*k+0.05*t;watchCam(d,-0.14-0.10*k,0,38+8*k);WS.now=1;const p=w.p.clone().addScaledVector(w.n,-0.13);WGLOW.put(WGLOW.dim,w.p.clone().addScaledVector(w.n,-0.24),9,0x04120d,0.72);
+        WGLOW.put(WGLOW.soft,p,1.1+1.6*k+0.1*Math.sin(t*9),0x3dff8a,0.95*(1-0.3*k01(t,2.6)));WGLOW.put(WGLOW.rays,p,1.4+1.8*k,0x6dffa8,0.7*k*(1-0.45*k01(t,2.8)),t*0.8);P.watch.scale.setScalar(1+0.14*Math.max(0,Math.sin(Math.min(1,t/0.35)*Math.PI)));}},
+    // your face
+    {start(){hide(false);stand(-0.86,-0.2,1);WGLOW.off();P.watch.scale.setScalar(1);face=null;pHappy=4;WS.mood='happy';P.watch.userData.scr.rotation.z=1.95;ownPose=()=>{P.armL.rotation.set(0,0,-1.95+Math.sin(time*9)*0.05);P.armR.rotation.set(-0.3,0,0.9+Math.sin(time*9)*0.2);P.head.rotation.set(0,0,-0.08);return Math.abs(Math.sin(time*9))*0.12;};},until(){return this.sk||K.c>=TADA+5.9;},skip(){this.sk=1;},update(t,dt){tuneT(K,'morning',dt);const h=headPos(),f=fwdOf(player.rotation.y),r=rightOf(player.rotation.y),w=watchAt();const m=h.clone().lerp(w.p,0.42);camCut.pos.copy(m).addScaledVector(f,3.0).addScaledVector(r,-0.35);camCut.look.copy(m);camCut.look.y+=0.06;camCut.fov=58-4*k01(t,2.4);WGLOW.put(WGLOW.soft,w.p.clone().addScaledVector(f,-0.2),1.6,0x3dff8a,0.5);WS.now=1;}},
+    talkStep('w_t_8',(t,dt)=>{watchCam(1.00-0.06*k01(t,4),-0.80,0.03,48,0.34);const w=watchAt();WGLOW.put(WGLOW.soft,w.p.clone().addScaledVector(w.n,-0.13),1.4,0x3dff8a,0.35);WS.now=1;},{start(){hide(true);stand();P.watch.userData.scr.rotation.z=Math.PI;ownPose=armUp;WS.m='idle';WS.mood='happy';}})
+  ],()=>{hide(false);atDesk();WGLOW.off();FLYW.visible=DESKW.visible=false;CRT.solo=null;setFlag('arm',2);next();},'tada');}
+// ---------- goodbye ----------
+const WHITE=(()=>{const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;background:#fff;z-index:13;pointer-events:none;opacity:0';d.setAttribute('aria-hidden','true');document.body.appendChild(d);return d;})();
+const waveArm=(a=0)=>()=>{P.armR.rotation.set(0,0,2.5+Math.sin(time*9)*0.35);P.head.rotation.y=a;return Math.abs(Math.sin(time*4.5))*0.05;};
+function byeScene(next){const K={},b=60/74,PX=PLAZA.x,PZ=PLAZA.z,X=PX+2,Z=PZ+27,G=ROADOUT.gate,gf=fwdOf(G.ry),wx=WEA.force,back={},eh=(elderHome||elder.position).clone(),T=()=>player.position,CX=PX+4,CZ=PZ+27;
+  // everybody comes: the Elder, Fin, Bram and Nora in front, and a crowd behind them
+  const NS=[['fin',-2.6,-5.6],['bram',4.6,-5.4],['nora',-0.4,-6.4]],SP=[];for(let r=0;r<3;r++)for(let i=0;i<6;i++)SP.push([X+(i-2.5)*2.0+(r%2)*0.9,Z-8.8-r*1.8]);
+  const wide=c=>{const p=T(),k=ease(k01(c,7.6));camCut.pos.set(p.x+2.9-0.8*k,p.y+2.6+0.7*k,p.z+6.4+0.9*k);camCut.look.set(p.x+0.5,p.y+1.7,p.z-5);camCut.fov=50;};
+  const people=dt=>{NS.forEach(([k,x,z],i)=>{const o=NPC[k];if(!o)return;o.g.position.set(X+x,standY(X+x,Z+z)+Math.abs(Math.sin(time*7+i*1.7))*0.2,Z+z);o.g.rotation.y=Math.atan2(T().x-o.g.position.x,T().z-o.g.position.z);o.talk=true;});};
+  wPlay([{dur:0.45,start(){fade(1,380);cutRoom=curRoom;camPut(camHere());}},
+    {start(){cutRoom=null;fade(0,900);if(DAY.t>500&&DAY.t<1180||DAY.t<60)DAY.t=120;NIGHT.k=cycleK();WEA.force='clear';WEA.k='clear';Object.assign(WEA.cur,WXDEF.clear);player.position.set(X,standY(X,Z),Z);player.rotation.y=Math.PI;NS.forEach(([k])=>{if(NPC[k])back[k]={p:NPC[k].g.position.clone(),r:NPC[k].g.rotation.y};});
+        elder.visible=true;elder.position.set(X+1.9,GY,Z-4.9);elderYaw=0;elderMood='happy';crowdCall(SP,{mood:'cheer',look:T,spread:0.4,run:7,from:[0,-6]});SPC.L.forEach((a,i)=>{if(a&&a.spec&&SP[i]){a.x=a.spec.x;a.z=a.spec.z;a.y=groundY(a.x,a.z);a.px=null;a.spec.at=true;a.spec.d=0;a.yaw=Math.atan2(X-a.x,Z-a.z);}});ownPose=waveArm();},until(){return this.sk||K.c>=0;},skip(){this.sk=1;},update(t,dt){tuneT(K,'farewell',dt);people(dt);wide(0);}},
+    // you wave to everybody, and everybody waves back
+    {start(){this.n=0;},until(){return this.sk||K.c>=16*b;},skip(){this.sk=1;},update(t,dt){const c=tuneT(K,'farewell',dt),p=T();people(dt);if(((c*1.2)|0)!==this.n){this.n=(c*1.2)|0;const a=SPC.L[(this.n*5)%Math.max(1,SPC.L.length)];if(a&&this.n%2)heart(pPos(a),4);if(this.n%3===0)chirp(3+this.n);}
+        if(c<8*b)wide(c);else{if(!this.r){this.r=1;pHappy=9;player.rotation.y=0.3;}const u=c-8*b,f=fwdOf(0.42-0.05*u),D=4.5+0.12*u;camCut.pos.set(p.x+f.x*D,p.y+2.2+0.05*u,p.z+f.z*D);camCut.look.set(p.x+0.35,p.y+1.75,p.z);camCut.fov=46;}}},
+    // the two little ones, last of all
+    {start(){this.n=-1;stageZone(CX,CZ,7);player.position.set(CX,standY(CX,CZ),CZ);player.rotation.y=-Math.PI/2;pHappy=9;cubs.forEach((c,i)=>{c.settled=true;c.seq=null;c.runIn=null;c.ownY=false;c.spot=v3n(CX+(i?1.55:-1.55),GY,CZ+(i?-0.15:0.1));c.g.position.copy(c.spot);c.g.visible=true;});ownPose=()=>{const w=Math.sin(time*7);pb.rotation.x=0.12;P.armR.rotation.set(-1.75+w*0.16,0,-0.12);P.armL.rotation.set(-1.45-w*0.12,0,0.16);P.head.rotation.x=0.10;return 0;};},
+      until(){return this.sk||K.c>=28*b;},skip(){this.sk=1;},update(t,dt){const c=tuneT(K,'farewell',dt),n=Math.floor(c/b);if(n!==this.n){this.n=n;const q=cubs[n<22?0:1];q.sqv=-8.5;q.happy=1.6;heart(q.g.position,5);chirp(4+n%6);}const p=T(),k=ease(k01(t,9)),e=ease(k01(c-21.4*b,0.7));player.rotation.y=-Math.PI/2+Math.PI*e;camCut.pos.set(p.x-1.0+1.8*k,p.y+1.9-0.2*k,p.z+6.3-0.6*k);camCut.look.set(p.x-0.35+0.7*k,p.y+1.25,p.z);camCut.fov=42;}},
+    // up the road to the closed valley, until everything is white
+    {start(){ownPose=null;crowdGo();pHappy=0;this.w=0;const A=v3n(G.x-gf.x*26,0,G.z-gf.z*26),B=v3n(G.x-gf.x*4.5,0,G.z-gf.z*4.5);player.position.set(A.x,standY(A.x,A.z),A.z);autoWalk={a:A,b:B,t:0,dur:16.6};stageZone(A.x,A.z,26);},until(){return this.sk||K.c>=48*b;},skip(){this.sk=1;},update(t,dt){const c=tuneT(K,'farewell',dt),p=T(),q=v3n(p.x-gf.x*6.4+gf.z*1.2,0,p.z-gf.z*6.4-gf.x*1.2);p.y=standY(p.x,p.z);q.y=Math.max(groundY(q.x,q.z)+1.7,p.y+2.9);if(!this.c)this.c=q.clone();this.c.lerp(q,Math.min(1,dt*4));camCut.pos.copy(this.c);camCut.look.set(p.x+gf.x*5,p.y+2.3,p.z+gf.z*5);camCut.fov=50;WHITE.style.opacity=Math.min(1,Math.max(0,(c-(48*b-3.6))/3.5)**1.6).toFixed(3);}},
+    {dur:6.4,start(){WHITE.style.opacity=1;autoWalk=null;}}
+  ],()=>{autoWalk=null;ownPose=null;crowdGo();WHITE.style.opacity=1;WEA.force=wx||null;for(const k in back){NPC[k].g.position.copy(back[k].p);NPC[k].g.rotation.y=back[k].r;NPC[k].talk=false;}elder.position.copy(eh);elderYaw=null;elderMood='neutral';
+    const p=player.position;p.set(G.x-gf.x*9,0,G.z-gf.z*9);p.y=standY(p.x,p.z);player.rotation.y=G.ry;camYaw=G.ry;camPos.copy(p);setTimeout(()=>{uiAnim(WHITE,[{opacity:1},{opacity:0}],1800,'ease-in-out');WHITE.style.opacity=0;},120);next();
+    setTimeout(()=>toast('The Valley of the Beginning','is coming soon. This is where your road will go on!'),7600);},'bye');}
+// ---------- what everybody says (MocaCad's lines) ----------
+const W5="It's a pity that you are leaving, since you helped all of the penguins here. Well, anyways, Emperor, I think you should grant his request, since he helped all of us, and even led a full feast for the colony.";
+{const S=(id,who,t,c,o)=>{D[id]={who,t,c:c.map(x=>[x[0],x[1]||null,x[2]||'neutral',x[3]]),...(o||{})};},go=n=>[['Go on',n]];
+S('w_hq_1','hq','Hello again, Voyager! Hope you are doing well.',go('w_hq_2'));
+S('w_hq_2','hq','To cut short, we found other voyagers in this same area. They are nearby.',go('w_hq_3'));
+S('w_hq_3','hq','You will all need to meet up at a spot, so that you all remain safe.',go('w_hq_4'));
+S('w_hq_4','hq','Go towards the cliff area that had the boulder in its path, and move to the main area, also known as the Beginning of Everything!',go('w_hq_5'));
+S('w_hq_5','hq','You all will meet up there, as you all have different paths, but the same destination.',go('w_hq_6'));
+S('w_hq_6','hq','Oh, also, scavenge the land for a digital watch that the last researcher left behind. You might find it useful, for both you and Teffy.',go('w_t_1'));
+S('w_t_1','station','I remember! I can use that watch, and transfer myself onto it!',go('w_t_2'));
+S('w_t_2','station',"Wait, I will help you find the watch. *loading* *calculating* Ah, found it! It's... with the... Emperor?",go('w_hq_7'));
+S('w_hq_7','hq','Go do your mission now, Voyager! Till then, Famoosh!',go('w_t_3'));
+S('w_t_3','station','Go meet with the Emperor, and find out the reason he has the watch.',[["On my way!",null,'determined']]);
+S('w_e_1','giant','Yes?',[['Emperor, I wish to speak to you.','w_e_2','determined']]);
+S('w_e_2','elder',"What's going on, Voyager? Everything good?",[['I am leaving the colony soon, and I wish to take something from the Emperor.','w_e_3','sad']]);
+S('w_e_3','giant',"It's a shame that one of my useful robots is leaving. Well, whatever... Speak what you wish for. Since you have earned the trust of my people, I shall entertain you.",[['Emperor, I wish for the watch that the researcher left behind.','w_e_4','determined']]);
+S('w_e_4','giant','Hmmm...',go('w_e_5'));
+S('w_e_5','elder',W5,go(null));
+S('w_e_6','giant','The researcher was a close friend of mine. He gave me a treasure, telling me to hand it to someone when the time comes.',go('w_e_7'));
+S('w_e_7','giant','I grant your request, and for your noble deeds I will speak with my brother in the Valley of the Beginning, to help you with your quest.',go(null));
+S('w_e_8','giant','I am not giving you this because you flattered me in any way. Rather, because my people told me to.',go('w_e_9'));
+S('w_e_9','elder','Off you go, Voyager! Have a safe journey ahead of you. Rest for the night here, and then move on tomorrow.',go(null));
+for(const k of['w_e_1','w_e_3','w_e_4','w_e_6','w_e_7','w_e_8'])D[k].name='Great Emperor';
+S('w_t_4','station','Leave the watch here, and I will transfer myself till tomorrow morning.',[['Wave goodbye',null,'happy',()=>advanceQuest(qById('watch'))]]);
+S('w_t_6','station','Good morning, sleepy head! I have a surprise for you. Take the watch!',[['Take the watch',null,'surprised',()=>advanceQuest(qById('watch'))]]);
+S('w_t_8','station',"OK, let's move on quickly! Some of me will still remain here, and look over the penguins.",go(null),{watch:1,noYou:1});}
+Object.assign(FEEL,{w_t_1:['surprised','laugh'],w_t_2:['determined','surprised'],w_t_3:['determined','question'],w_t_4:['happy','determined'],w_t_6:['happy','laugh'],w_t_8:['happy','proud'],w_e_2:['question','happy'],w_e_5:['sad','proud'],w_e_9:['happy','proud'],
+  girl_w_t_3_1:['determined','happy'],girl_w_t_4_1:['happy','happy'],girl_w_t_6_1:['surprised','happy'],girl_w_e_1_1:['frightened','determined'],girl_w_e_2_1:['sad','determined'],girl_w_e_3_1:['determined','neutral']});
+// ---------- the quest ----------
+QUESTS.push({id:'watch',kind:'main',title:"The Keeper's Watch",self:true,quiet:true,noAgain:true,after:'radio',pebbles:30,intro:[],outro:[],steps:[
+  {do:'use',text:'Hurry to the TEF Station and talk to Teffy',btn:'Answer',use:q=>callScene(q)},
+  {do:'visit',x:IG.x+IGR+3.2,z:IG.z,r:4.4,text:'Go and see the Great Emperor in his igloo',scene:n=>hallScene(n)},
+  {do:'use',text:'Bring the watch to Teffy in the TEF Station',btn:'Give the watch',use:q=>giveWatch(q),scene:n=>aloneScene(n)},
+  {do:'sleep',text:'Sleep in any bed until tomorrow morning',now:true,setup:()=>{DESKW.visible=true;},scene:n=>packScene(n)},
+  {do:'use',text:'Go to the TEF Station. Teffy is waiting for you',btn:'Use',setup:()=>{DESKW.visible=true;},use:()=>talk('w_t_6'),scene:n=>tadaScene(n)},
+  {do:'visit',x:PLAZA.x+3,z:PLAZA.z+20,r:7,text:'Say goodbye to everyone at the market',scene:n=>byeScene(n)}]});
+questNodes(qById('watch'));
+// ---------- every frame ----------
+function watchTick(dt){if(stage!=='play')return;if(roomDim<1&&!cut)roomDim=1;if(armOnly&&!cut)onlyArm(false);WS.t+=dt;CRT.solo&&!cut&&(CRT.solo=null);
+  if(watchFree()&&!cut&&!dOpen&&!MENU.paused&&!document.hidden){const F=QST.flags;F.wait=(F.wait||0)+dt;if(F.wait>=WAITQ&&qFree()&&!QS.q.length&&!DISCO.on&&!slideP&&!CL.on)nineScene();}
+  if(!armWatch||!WATCH.cv)return;WS.tk-=dt;if(WS.tk>0)return;const near=WS.now;WS.now=0;if(!near&&(WS.m!=='idle'||camera.position.distanceTo(player.position)>9)){WS.tk=0.3;return;}WS.tk=near?(LITE?0.06:0.033):LITE?0.4:0.16;watchPaint();}
+// ---------- dev tools: start at each of these moments ----------
+function lateBase(step,at){ch2Base(5);for(const k of['clean','gen','boot','buoy','fed','feast','radio'])setFlag(k);QST.done=['wake','feast','fixes','radio'];QST.act=[];QST.flags.wait=WAITQ;armWatch=0;buildPlayer();
+  if(step!=null){newClothes();const q=qById('watch'),a={id:'watch',step,fixed:[],taken:[],home:0,got:0};QST.act.push(a);stepSetup(q,a);}refreshObj();const p=player.position;p.set(at[0],standY(at[0],at[1]),at[1]);if(at[2]!=null){player.rotation.y=at[2];camYaw=at[2];}camPos.copy(p);}
+{const door=()=>{const [x,z]=CSTN.door;return [x,z,Math.PI+CSTN.rot];};
+Object.assign(CH2,{
+  nine(){lateBase(null,[PLAZA.x+4,PLAZA.z+27,-1.2]);QST.flags.wait=WAITQ-1.5;},
+  call(){lateBase(0,door());},
+  keeper(){lateBase(1,[IG.x+IGR+9,IG.z,-Math.PI/2]);},
+  tada(){lateBase(4,door());DAY.t=60;},
+  bye(){lateBase(5,[PLAZA.x+4,PLAZA.z+33,Math.PI]);setFlag('arm',2);if(!CFG.acc.includes('bag')){CFG.acc.push('bag');buildPlayer();}DAY.t=120;}});}
 // ====================================================================
 // PLAYING TOGETHER, part 1: the rules. The server and the game both run THIS file, so they always agree on what a move does.
 //   step()   one 1/30 s step of one player. Only + - * / and square roots, so every device gets the same answer.
@@ -7250,8 +7573,8 @@ const LENSP=(()=>{const V={ok:false,use:false,cur:null,to:'',cutI:-1,q:2,tint:{}
   const K3=new THREE.Color(),K4=new THREE.Color();
   if(LITE||!gl2||!renderer.extensions.has('EXT_color_buffer_float'))return V;
   const H=THREE.HalfFloatType,o={type:H,format:THREE.RGBAFormat,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,stencilBuffer:false},RT=(w,h,d)=>new THREE.WebGLRenderTarget(w,h,{...o,depthBuffer:!!d});
-  const main=new THREE.WebGLMultisampleRenderTarget(4,4,{...o,depthBuffer:true});main.samples=4;main.depthTexture=new THREE.DepthTexture(4,4,THREE.UnsignedIntType);
-  const N=5,dn=[],up=[];for(let i=0;i<N;i++){dn.push(RT(4,4));if(i<N-1)up.push(RT(4,4));}const air=RT(4,4),rays=RT(4,4);
+  let main=null;const mains=[1,0].map(ms=>{const m=ms?new THREE.WebGLMultisampleRenderTarget(4,4,{...o,depthBuffer:true}):RT(4,4,1);if(ms)m.samples=MID?2:4;m.depthTexture=new THREE.DepthTexture(4,4,THREE.UnsignedIntType);return m;});main=mains[0];   // with smooth edges, and without for slow devices
+  const N=5,dn=[],up=[];for(let i=0;i<N;i++){dn.push(RT(4,4));if(i<N-1)up.push(RT(4,4));}const air=RT(4,4),air2=RT(4,4),rays=RT(4,4);
   const sc=new THREE.Scene(),cam=new THREE.OrthographicCamera(-1,1,1,-1,0,1),quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),null);quad.frustumCulled=false;sc.add(quad);sc.autoUpdate=false;
   const u=v=>({value:v}),vs='varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',M=(U,f)=>new THREE.ShaderMaterial({uniforms:U,vertexShader:vs,fragmentShader:'varying vec2 v;\n'+f,depthTest:false,depthWrite:false,fog:false});
   const lin='vec3 lin(vec3 c){return pow(max(c,0.),vec3(2.2));}\n',PROJ={dep:u(main.depthTexture),nf:u(new THREE.Vector2(.1,1600)),ip:u(new THREE.Matrix4()),cw:u(new THREE.Matrix4())};
@@ -7267,13 +7590,15 @@ const LENSP=(()=>{const V={ok:false,use:false,cur:null,to:'',cutI:-1,q:2,tint:{}
   const airm=M({...PROJ,eye:u(new THREE.Vector3()),sd:u(new THREE.Vector3()),sm:u(null),smx:u(new THREE.Matrix4()),noise:EVU.evNoise,T:u(0),gb:u(0),ps:u(1),asp:u(1),gy:u(0)},'#include <packing>\n'+DEP+`uniform vec3 eye,sd;uniform highp sampler2D sm;uniform sampler2D noise;uniform mat4 smx;uniform float T,ps,asp,gy,gb;
     float gap(vec3 p){vec2 q=p.xz-sd.xz/max(sd.y,.22)*p.y;q=q*.021+vec2(T*.0032,T*.0014);float n=texture2D(noise,q).r*.62+texture2D(noise,q*2.7+.31).g*.38;return mix(1.,smoothstep(.45,.56,n),gb);}   // the light that comes through: the same gap is found at every height along the beam
     void main(){float z=zAt(v);vec3 r=rayAt(v);float rl=length(r),far=min(z*rl,64.);vec3 d=r/rl;float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))),s=0.,w=0.;
-     for(int i=0;i<14;i++){float t=far*(float(i)+j)/14.;vec3 p=eye+d*t;vec3 q=(smx*vec4(p,1.)).xyz;vec2 e=smoothstep(vec2(.5),vec2(.40),abs(q.xy-.5));float in_=e.x*e.y*step(abs(q.z-.5),.5);
+     for(int i=0;i<ST;i++){float t=far*(float(i)+j)/float(ST);vec3 p=eye+d*t;vec3 q=(smx*vec4(p,1.)).xyz;vec2 e=smoothstep(vec2(.5),vec2(.40),abs(q.xy-.5));float in_=e.x*e.y*step(abs(q.z-.5),.5);
       float lit=in_>.001?mix(.55,step(q.z-.002,unpackRGBAToDepth(texture2D(sm,q.xy))),in_):.55;
       float m=.35+1.3*texture2D(noise,p.xz*.035+vec2(T*.010,T*.004)+p.y*.02).r;float h=exp(-max(p.y-gy,0.)*.085);s+=lit*gap(p)*m*h;}
-     float g=max(dot(d,sd),0.);s=s/14.*(1.-exp(-far*.032))*(.34+1.5*pow(g,2.5));
-     float iz=1./z,ao=0.;if(z<120.){float R=.75,rp=clamp(R*ps*iz,.004,.09);float a0=j*3.14159;for(int k=0;k<4;k++){float a=a0+float(k)*.7854,rr=rp*(.35+.65*fract(j*7.3+float(k)*.618));vec2 o=vec2(cos(a),sin(a)*asp)*rr;float A=1./zAt(v+o),B=1./zAt(v-o);
-       float c=((A+B)*.5*z-1.)*z/R;float f=(1.-smoothstep(1.,3.,abs(1./A-z)/R))*(1.-smoothstep(1.,3.,abs(1./B-z)/R));ao+=clamp(c*2.4-.03,0.,1.)*f;}ao*=.25*(1.-smoothstep(60.,120.,z));}
+     float g=max(dot(d,sd),0.);s=s/float(ST)*(1.-exp(-far*.032))*(.34+1.5*pow(g,2.5));
+     float iz=1./z,ao=0.;if(z<120.){float R=.75,rp=clamp(R*ps*iz,.004,.09);float a0=j*3.14159;for(int k=0;k<AO;k++){float a=a0+float(k)*3.14159/float(AO),rr=rp*(.35+.65*fract(j*7.3+float(k)*.618));vec2 o=vec2(cos(a),sin(a)*asp)*rr;float A=1./zAt(v+o),B=1./zAt(v-o);
+       float c=((A+B)*.5*z-1.)*z/R;float f=(1.-smoothstep(1.,3.,abs(1./A-z)/R))*(1.-smoothstep(1.,3.,abs(1./B-z)/R));ao+=clamp(c*2.4-.03,0.,1.)*f;}ao*=(1.-smoothstep(60.,120.,z))/float(AO);}
      gl_FragColor=vec4(s,1.-ao,z,gap(eye+r*z));}`);
+  // for tablets: the grain is smoothed out of the small picture first, where it costs a ninth
+  const soft=M({t:u(air.texture),px:u(new THREE.Vector2())},`uniform highp sampler2D t;uniform vec2 px;void main(){float z=texture2D(t,v).b;vec4 A=vec4(0.);float aw=0.;for(int i=0;i<9;i++){vec4 q=texture2D(t,v+vec2(float(i-(i/3)*3)-1.,float(i/3)-1.)*px);float w=1./(.02+abs(q.z-z)/z);A+=q*w;aw+=w;}gl_FragColor=vec4(A.xy/aw,z,A.a/aw);}`);
   const raym=M({t:u(null),sp:u(new THREE.Vector2()),asp:u(1)},`uniform sampler2D t;uniform vec2 sp;uniform float asp;void main(){vec2 d=(sp-v);float L=length(d*vec2(1.,asp));d*=min(1.,.75/max(L,.001))/20.;float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));vec2 p=v+d*j;vec3 c=vec3(0.);float w=1.;
     for(int i=0;i<20;i++){vec4 q=texture2D(t,p);c+=q.rgb*q.a*w;w*=.95;p+=d;}gl_FragColor=vec4(c/13.*exp(-L*1.9),1.);}`);
   const G={t:u(main.texture),b1:u(null),b2:u(null),gw:u(null),wide:u(null),airT:u(air.texture),rayT:u(rays.texture),...PROJ,px:u(new THREE.Vector2()),apx:u(new THREE.Vector2()),sd:airm.uniforms.sd,sunC:u(new THREE.Color()),ex:u(1),con:u(1),sat:u(1),sh:u(new THREE.Vector3()),mi:u(new THREE.Vector3()),hi:u(new THREE.Vector3()),hz:u(new THREE.Vector3()),hs:u(new THREE.Vector3()),
@@ -7281,12 +7606,27 @@ const LENSP=(()=>{const V={ok:false,use:false,cur:null,to:'',cutI:-1,q:2,tint:{}
   // the film: everything above comes together here
   const fin=M(G,lin+DEP+`uniform highp sampler2D airT;uniform sampler2D t,b1,b2,gw,wide,rayT;uniform vec2 px,apx;uniform vec3 sd,sunC,sh,mi,hi,hz,hs;uniform vec4 H,K,fm,ey,dof;uniform float ex,con,sat,gr;uniform vec3 pool0,pool1;const vec3 W=vec3(.2126,.7152,.0722);
     vec3 curve(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
-    void main(){vec2 c0=(v-.5);vec2 ab=c0*dot(c0,c0)*.0045;vec3 raw=vec3(texture2D(t,v+ab).r,texture2D(t,v).g,texture2D(t,v-ab).b);vec3 c=lin(raw);float z=zAt(v),sky=step(1500.,z);
+    void main(){vec2 c0=(v-.5);vec2 ab=c0*dot(c0,c0)*.0045;vec4 T0=texture2D(t,v);
+#if Q>1
+ vec3 raw=vec3(texture2D(t,v+ab).r,T0.g,texture2D(t,v-ab).b);
+#else
+ vec3 raw=T0.rgb;
+#endif
+ vec3 c=lin(raw);float z=zAt(v),sky=step(1500.,z);
      // out of focus in story scenes: soft behind and in front of what the lens looks at
      if(dof.x>0.){float cc=dof.x*clamp(abs(z-dof.y)/max(dof.y*dof.z,1.)-.35,0.,1.);cc*=mix(1.,.55,sky);c=mix(c,texture2D(b1,v).rgb,smoothstep(0.,.45,cc));c=mix(c,texture2D(b2,v).rgb,smoothstep(.4,1.,cc));}
      // the air values are half size: take the neighbours that lie at the same distance
-     vec4 A=vec4(0.);float aw=0.;for(int i=0;i<9;i++){vec2 o=vec2(float(i-(i/3)*3)-1.,float(i/3)-1.)*apx;vec4 q=texture2D(airT,v+o);float w=1./(.02+abs(q.z-z)/z);A+=q*w;aw+=w;}A/=aw;
-     float al=clamp(texture2D(t,v).a,0.,1.);A.x*=mix(.2,1.,al);float ao=mix(1.,A.y,.85*(1.-sky)*al);c*=mix(vec3(1.),vec3(ao*ao,ao*sqrt(ao),ao),.9);
+     vec4 A=vec4(0.,1.,z,1.);
+#if Q>0
+     A=vec4(0.);float aw=0.;
+ #if Q>1
+     for(int i=0;i<9;i++){vec2 o=vec2(float(i-(i/3)*3)-1.,float(i/3)-1.)*apx;
+ #else
+     for(int i=0;i<5;i++){vec2 o=(i==0?vec2(0.):i==1?vec2(.9,.4):i==2?vec2(-.4,.9):i==3?vec2(-.9,-.4):vec2(.4,-.9))*apx;
+ #endif
+      vec4 q=texture2D(airT,v+o);float w=1./(.02+abs(q.z-z)/z);A+=q*w;aw+=w;}A/=aw;
+#endif
+     float al=clamp(T0.a,0.,1.);A.x*=mix(.2,1.,al);float ao=mix(1.,A.y,.85*(1.-sky)*al);c*=mix(vec3(1.),vec3(ao*ao,ao*sqrt(ao),ao),.9);
      c*=mix(vec3(1.),mix(pool0,pool1,A.a),K.w*al*(1.-sky)*(1.-smoothstep(90.,170.,z)));   // pools of light on the ground
      // local contrast: shapes stand out from the light around them
      float l=dot(c,W),lb=dot(texture2D(wide,v).rgb,W);c*=clamp(pow((l+.02)/(lb+.02),.13),.72,1.35);
@@ -7304,7 +7644,10 @@ const LENSP=(()=>{const V={ok:false,use:false,cur:null,to:'',cutI:-1,q:2,tint:{}
      float wm=clamp((c.r-c.b)*1.6,0.,1.),cl=clamp((c.b-c.r)*1.6,0.,1.);c+=wm*vec3(.018,.0,-.022)+cl*vec3(-.012,.016,-.020);
      c=c*.985+.012;float n=fract(sin(dot(floor(gl_FragCoord.xy*.8)+gr*61.,vec2(12.9898,78.233)))*43758.5453)-.5;c+=n*.030*(1.1-abs(m-.4));gl_FragColor=vec4(clamp(c,0.,1.),1.);}`);
   const S=new THREE.Vector2(),P=new THREE.Vector3(),pass=(m,t)=>{quad.material=m;renderer.setRenderTarget(t);renderer.render(sc,cam);};let W=0,HH=0;
-  function size(){renderer.getDrawingBufferSize(S);if(S.x===W&&S.y===HH)return;W=S.x;HH=S.y;main.setSize(W,HH);let w=W,h=HH;for(let i=0;i<N;i++){w=Math.max(2,w>>1);h=Math.max(2,h>>1);dn[i].setSize(w,h);if(i<N-1)up[i].setSize(w,h);}air.setSize(Math.max(2,W>>1),Math.max(2,HH>>1));rays.setSize(Math.max(2,W>>2),Math.max(2,HH>>2));}
+  // how rich the picture is: 2 everything, 1 the same look from fewer looks at each beam and corner, 0 colours, haze and glow only, below 0 no lens at all
+  let lq=null;function rich(){if(V.q===lq)return;lq=V.q;const q=Math.max(0,V.q);airm.defines={ST:q>1?14:8,AO:q>1?4:3};G.airT.value=q>1?air.texture:air2.texture;fin.defines={Q:q};airm.needsUpdate=fin.needsUpdate=true;const m=mains[q?0:1];if(m!==main){main.dispose();main=V.main=m;}
+    first.uniforms.t.value=G.t.value=main.texture;PROJ.dep.value=main.depthTexture;W=HH=0;}
+  function size(){rich();renderer.getDrawingBufferSize(S);if(S.x===W&&S.y===HH)return;W=S.x;HH=S.y;for(const m of mains)if(m===main)m.setSize(W,HH);let w=W,h=HH;for(let i=0;i<N;i++){w=Math.max(2,w>>1);h=Math.max(2,h>>1);dn[i].setSize(w,h);if(i<N-1)up[i].setSize(w,h);}const ad=V.q>1?2:3;air.setSize(Math.max(2,W/ad|0),Math.max(2,HH/ad|0));if(V.q===1)air2.setSize(air.width,air.height);rays.setSize(Math.max(2,W>>2),Math.max(2,HH>>2));}
   const signs=()=>scene.traverse(o=>{const m=o.isSprite&&o.material;if(m&&!m.depthTest){m.depthTest=true;m.depthFunc=THREE.AlwaysDepth;m.depthWrite=true;if(!m.alphaTest)m.alphaTest=.08;m.needsUpdate=true;}});let sn=0;const clear=m=>{m.transparent=true;m.blending=THREE.CustomBlending;m.blendSrc=THREE.SrcAlphaFactor;m.blendDst=THREE.OneMinusSrcAlphaFactor;m.blendSrcAlpha=THREE.ZeroFactor;m.blendDstAlpha=THREE.OneMinusSrcAlphaFactor;m.userData.clear=1;m.needsUpdate=true;};   // bubbles and quest marks stamp a hole in the alpha: the haze keeps off them, so a child can read them in a blizzard
   const marks=()=>{for(const e of EP){const m=e.s.material;if(!m.userData.clear){m.depthWrite=true;m.alphaTest=.08;clear(m);}}if(!MARKM.userData.clear)clear(MARKM);for(const k in EMATS){const m=EMATS[k];if(!m.userData.clear){m.depthWrite=true;m.alphaTest=Math.max(m.alphaTest||0,.08);clear(m);}}};   // bubbles and marks drawn over everything leave their distance too, so the haze behind them does not cover them
   V.render=(scn,c)=>{size();marks();if(sn--<=0){sn=90;signs();}const L=V.now(),f=FILM.g,F=EVU.evFm.value,vg=EVU.evVg.value,g0=EVU.evGrd.value;
@@ -7312,25 +7655,27 @@ const LENSP=(()=>{const V={ok:false,use:false,cur:null,to:'',cutI:-1,q:2,tint:{}
     EVU.evGrd.value=0;renderer.setRenderTarget(main);renderer.clear();renderer.render(scn,c);EVU.evGrd.value=g0;back();
     PROJ.nf.value.set(c.near,c.far);PROJ.ip.value.copy(c.projectionMatrixInverse);PROJ.cw.value.copy(c.matrixWorld);
     first.uniforms.px.value.set(1/W,1/HH);pass(first,dn[0]);for(let i=1;i<N;i++){down.uniforms.t.value=dn[i-1].texture;down.uniforms.px.value.set(1/dn[i-1].width,1/dn[i-1].height);pass(down,dn[i]);}
-    for(let i=N-2;i>=0;i--){const s=i===N-2?dn[N-1]:up[i+1];upm.uniforms.t.value=s.texture;upm.uniforms.b.value=dn[i].texture;upm.uniforms.px.value.set(1.4/s.width,1.4/s.height);pass(upm,up[i]);}
+    const top=V.q>1?0:1;for(let i=N-2;i>=top;i--){const s=i===N-2?dn[N-1]:up[i+1];upm.uniforms.t.value=s.texture;upm.uniforms.b.value=dn[i].texture;upm.uniforms.px.value.set(1.4/s.width,1.4/s.height);pass(upm,up[i]);}
     // where the light comes from
     const sm=sun.shadow.map,A=airm.uniforms,sdir=P.copy(sun.position).sub(sun.target.position).normalize(),day=clamp(sun.intensity/.9,0,1.2),low=SKYU.sunD.value;A.sd.value.copy(NIGHT.k>.6?sdir:FILM.g>.5||SKYU.sunK.value>.05?low:sdir);A.eye.value.copy(c.position);A.T.value=time;A.gb.value=curRoom||stage!=='play'?0:L.gobo;A.ps.value=1/Math.tan(c.fov*Math.PI/360)*.5/c.aspect;A.asp.value=c.aspect;A.gy.value=player.position.y;
-    if(sm&&V.q>0){A.sm.value=sm.texture;A.smx.value.copy(sun.shadow.matrix);pass(airm,air);}
+    if(sm&&V.q>0){A.sm.value=sm.texture;A.smx.value.copy(sun.shadow.matrix);pass(airm,air);if(V.q===1){soft.uniforms.px.value.set(1/air.width,1/air.height);pass(soft,air2);}}
     const v=P.copy(low).multiplyScalar(100).applyMatrix4(c.matrixWorldInverse),front=v.z<-1;let ray=0;if(front&&V.q>1){v.applyMatrix4(c.projectionMatrix);const x=v.x*.5+.5,y=v.y*.5+.5,off=Math.max(0,Math.abs(v.x)-1,Math.abs(v.y)-1);ray=Math.max(0,1-off/.8)*Math.min(1,SKYU.sunK.value*1.3)*clamp((low.y+.05)*12,0,1);raym.uniforms.sp.value.set(x,y);}
     raym.uniforms.asp.value=1/c.aspect;raym.uniforms.t.value=dn[1].texture;if(ray*L.ray>.01)pass(raym,rays);else ray=0;
-    G.b1.value=dn[0].texture;G.b2.value=up[1].texture;G.gw.value=up[0].texture;G.wide.value=dn[4].texture;G.px.value.set(1/W,1/HH);G.apx.value.set(1/air.width,1/air.height);
+    G.b1.value=dn[0].texture;G.b2.value=up[1].texture;G.gw.value=up[top].texture;G.wide.value=dn[4].texture;G.px.value.set(1/W,1/HH);G.apx.value.set(1/air.width,1/air.height);
     G.sunC.value.copy(sun.color).multiplyScalar(day);G.ex.value=L.ex;G.con.value=L.con;G.sat.value=L.sat;G.sh.value.fromArray(L.sh);G.mi.value.fromArray(L.mi);G.hi.value.fromArray(L.hi);const lum=curRoom?1:clamp(.25+day*.8,0,1.05),nt=NIGHT.k>.6?1:lum;G.hz.value.fromArray(L.hz).multiplyScalar(nt);G.hs.value.fromArray(L.hs).multiplyScalar(nt);
     const near=c.position.distanceTo(player.position);G.H.value.set(L.hk*(stage==='intro'?.28:1-.35*f*(FILM.n==='cave'?0:1)),L.hd,SKYU.sunK.value>.05?1:.5,camMode==='chase'?near+2:4);G.K.value.set(V.q>0?L.shaft*(stage==='intro'?.14:curRoom?.3:.62):0,ray*L.ray*(stage==='intro'?.45:1),L.gl,V.q>0&&!curRoom&&stage==='play'?L.gobo*.8*clamp(1.3-NIGHT.k,0,1):0);
     G.fm.value.set(f,1+(clamp(F.y/.72,.85,1.2)-1)*f,1+(clamp(F.z/.94,.85,1.06)-1)*f,F.w*f);G.ey.value.set(.5+(vg.x-.5)*f,.5+(vg.y-.5)*f,.8+(vg.z-.8)*f*.6,L.vg);G.gr.value=reduce?0:time*7.3%1;G.pool0.value.fromArray(L.p0);G.pool1.value.fromArray(L.p1);
-    const story=cut&&camMode==='cut'&&!reduce&&stage==='play';G.dof.value.set(story&&V.q>1&&chapter!=='slide'?.55*f:0,story?c.position.distanceTo(camCut.look):10,2.2,0);
-    if(!V.q){air.scissorTest=false;}pass(fin,null);};
+    const story=cut&&camMode==='cut'&&!reduce&&stage==='play';G.dof.value.set(story&&V.q>0&&chapter!=='slide'?.55*f:0,story?c.position.distanceTo(camCut.look):10,2.2,0);
+    pass(fin,null);};
   V.ok=true;V.main=main;return V;})();
+stepTo(+store.get(RES.k)||0);   // where this device ended up last time
 // draws one picture. sim: the world of the voyage, seen by the voyager's camera
-function seen(){const on=LENSP.ok&&SET.film&&!LENSP.off;if(on!==LENSP.use){LENSP.use=on;document.body.classList.toggle('lens',on);}
+function seen(){const on=LENSP.ok&&SET.film&&!LENSP.off&&LENSP.q>=0;if(on!==LENSP.use){LENSP.use=on;document.body.classList.toggle('lens',on);}
   if(!on){if(SET.film)LENSP.simple();else renderer.render(scene,camera);filmShow();return;}
   try{LENSP.render(scene,camera);}catch(e){LENSP.ok=false;EVU.evGrd.value=1;renderer.setRenderTarget(null);console.warn('lens off:',e.message);renderer.render(scene,camera);}}
 function frame(now){
   const rdt=Math.min((now-last)/1000,0.05),dt=cut?rdt*SHOT.ts:rdt;last=now;time+=dt;   // SHOT.ts: bullet time stops the world while the camera keeps moving
+  if(!LITE&&stage!=='play')renderer.shadowMap.autoUpdate=true;
   if(stage==='net'){netFrame(rdt);requestAnimationFrame(frame);return;}   // playing together has its own little world
   if(stage==='menu'){MENU.frame(dt);renderer.render(MENU.scene,MENU.cam);requestAnimationFrame(frame);return;}   // the main menu (the voyage is paused underneath)
   const p=player.position,W=WALK[CFG.walk];
@@ -7443,7 +7788,7 @@ function frame(now){
   P.blush.forEach(b=>b.visible=pHappy>0||stage==='creator');
   // ----- elder -----
   if(elder.visible){const ex=p.x-elder.position.x,ez=p.z-elder.position.z,ed=Math.hypot(ex,ez);
-    if(!elderWalk)elder.rotation.y=lerpA(elder.rotation.y,ed<14?Math.atan2(ex,ez):0,Math.min(1,dt*4));else elder.rotation.y=lerpA(elder.rotation.y,Math.atan2(2.6,3.6),dt*6);
+    if(elderYaw!=null)elder.rotation.y=elderYaw;else if(!elderWalk)elder.rotation.y=lerpA(elder.rotation.y,ed<14?Math.atan2(ex,ez):0,Math.min(1,dt*4));else elder.rotation.y=lerpA(elder.rotation.y,Math.atan2(2.6,3.6),dt*6);
     if(elderHop>0){elderHop-=dt;const h=Math.abs(Math.sin(elderHop*Math.PI*2.5));eb.position.y=h*0.55;eb.scale.set(1+(1-h)*0.06,1-(1-h)*0.06,1);E.flL.rotation.set(0,0,-0.2-h*1.1);E.flR.rotation.set(0,0,0.2+h*1.1);}
     else{eb.position.y=0;const b=Math.sin(time*2.2)*0.025;eb.scale.set(1-b,1+b,1);const f=(elderSad?0.03:0.16)+Math.sin(time*2.2)*0.04;E.flL.rotation.set(0,0,-f);E.flR.rotation.set(0,0,f);}
     eb.rotation.set(elderSad?0.12:0,0,elderWalk?Math.sin(time*9)*0.1:0);if(elderWalk)eb.position.y=Math.abs(Math.sin(time*9))*0.06;
@@ -7544,7 +7889,7 @@ function frame(now){
      petHand.position.set(gp.x+(act?Math.sin(time*16)*0.14:0),gp.y+(act?2.12-patDip*0.4+Math.abs(Math.sin(time*16))*0.05:2.95+Math.sin(time*3)*0.08),gp.z+0.35);
      petHand.material.rotation=act?-1.35+Math.sin(time*16)*0.18:-1.45;}else petHand.visible=false;}
   // ----- hud -----
-  if(stage==='play'){const tb=$('talk');tb.style.display=nearTalk&&!dOpen&&!inputLock?'block':'none';tb.textContent=nearTalk==='store'?'Take fish':nearTalk==='board'?'Read':nearTalk==='quest'?(awake()?'Use':wakeBtn()):nearTalk==='sleep'||nearTalk==='bedsleep'?'Sleep':nearTalk==='qfix'?((o=>o&&o.q.steps[o.a.step].btn)(questFixNear(player.position))||'Fix'):nearTalk==='qgive'?(questGiveNear(player.position)||{s:{}}).s.btn||'Give':nearTalk==='fishspot'?'Fish':nearTalk==='market'?'Trade':nearTalk==='chest'?'Open':'Talk';$('pet').style.display=nearCub&&!dOpen&&!inputLock?'block':'none';$('fish').style.display=nearFish&&!nearTalk&&!dOpen&&!inputLock&&!FISH.o?'block':'none';}
+  if(stage==='play'){const tb=$('talk');tb.style.display=nearTalk&&!dOpen&&!inputLock?'block':'none';tb.textContent=nearTalk==='store'?'Take fish':nearTalk==='board'?'Read':nearTalk==='quest'?(awake()?useBtn():wakeBtn()):nearTalk==='sleep'||nearTalk==='bedsleep'?'Sleep':nearTalk==='qfix'?((o=>o&&o.q.steps[o.a.step].btn)(questFixNear(player.position))||'Fix'):nearTalk==='qgive'?(questGiveNear(player.position)||{s:{}}).s.btn||'Give':nearTalk==='fishspot'?'Fish':nearTalk==='market'?'Trade':nearTalk==='chest'?'Open':'Talk';$('pet').style.display=nearCub&&!dOpen&&!inputLock?'block':'none';$('fish').style.display=nearFish&&!nearTalk&&!dOpen&&!inputLock&&!FISH.o?'block':'none';}
   comboT-=dt;if(comboT<0)$('combo').style.opacity=0;
   // ----- weather: the blizzard whitens the air; the valley is clear -----
   const atT=chapter==='dock'?storm:(chapter==='wake'||chapter==='flee')?0.2:chapter==='arch'&&cut&&cut.i<2?0.16:0.03;
@@ -7558,7 +7903,7 @@ function frame(now){
   floes.forEach((f,i)=>{f.position.y=f.userData.y0+Math.sin(time*1.3+i)*0.06;f.rotation.y+=dt*0.03*(i%2?1:-1);});
   if(chapter==='arch'||flashB>0)$('c').style.filter=flashB>0.02?`brightness(${(1+flashB*1.4).toFixed(2)})`:'';
   // ----- camera -----
-  const pov=stage==='play'&&wakePhase==='pov';document.body.classList.toggle('pov',pov||inputLock);P.head.visible=pb.visible=!pov&&!hideSelf&&!ADM.ghost;
+  const pov=stage==='play'&&wakePhase==='pov';document.body.classList.toggle('pov',pov||inputLock);pb.visible=!pov&&!hideSelf&&!ADM.ghost;P.head.visible=pb.visible&&!armOnly;
   let fov=34;camera.up.set(0,1,0);
   if(stage==='intro')tickIntro(dt);
   if(pov){camera.position.set(p.x,p.y+0.6,p.z-1.85);povFill.position.set(p.x,p.y+1.0,p.z-2.2);camera.lookAt(p.x+Math.sin(time*0.7)*0.12,p.y+1.95,p.z-3.35);fov=78;}
@@ -7594,12 +7939,12 @@ function frame(now){
     for(let k=1;k<=10;k++){const u=k/10,x=p.x+(wp.x-p.x)*u,z=p.z+(wp.z-p.z)*u,y=p.y+1.4+(wp.y-p.y-1.4)*u;if(groundY(x,z)+0.9>y||(!curRoom&&inShell(x,z,y))){if(k<7&&!lookedLately())camYaw=lerpA(camYaw,player.rotation.y,Math.min(1,dt*2.5));const v=Math.max(0.25,(k-1)/10);wp.set(p.x+(wp.x-p.x)*v,p.y+1.4+(wp.y-p.y-1.4)*v+0.6,p.z+(wp.z-p.z)*v);break;}}
     if(camPos.distanceTo(wp)>9||roomSnap){camPos.copy(wp);roomSnap=false;}
     camPos.lerp(wp,Math.min(1,dt*6));camera.position.copy(camPos);camera.lookAt(lk);fov=54+SPD.f;if(BINO.on){binoCam();fov=BINO.fov;}}
-  shotTick(rdt);musFrame();sndFrame(rdt);tvTick(rdt);betterTick(rdt);
+  shotTick(rdt);musFrame();sndFrame(rdt);tvTick(rdt);betterTick(rdt);watchTick(rdt);
   if(shake>0){shake=Math.max(0,shake-dt*0.12);camera.position.x+=(rnd()-.5)*shake;camera.position.y+=(rnd()-.5)*shake;}
   if(Math.abs(camera.fov-fov)>0.01){camera.fov=fov;camera.updateProjectionMatrix();}
   const focus=stage==='intro'?(INT.ph==='in'?CABIN.position:ship.position):camMode==='cut'?camCut.look:p;
   if(pov){roomLight.intensity=1.3;roomLight.color.setHex(0xffffff);roomLight.distance=8;}
-  else{const cave=curRoom&&curRoom.kind==='cave',tgt=curRoom?({igloo:0.75,big:1.05,cave:1.8}[curRoom.kind]||1.35)*(cave?1:curRoom===CSTN&&!QST.flags.gen?0.34:0.9+0.1*Math.sin(time*13)*Math.sin(time*7.3)):0;roomLight.color.setHex(cave||curRoom===CSTN&&!QST.flags.gen?0x8fd0ff:0xffb46a);roomLight.distance=16;roomLight.intensity+=(tgt-roomLight.intensity)*Math.min(1,dt*5);if(curRoom){const [lx,ly,lz]=curRoom.light,[wx,wz]=toWorld(curRoom,lx,lz);roomLight.position.set(wx,curRoom.y+ly,wz);}}
+  else{const cave=curRoom&&curRoom.kind==='cave',tgt=curRoom?({igloo:0.75,big:1.05,cave:1.8}[curRoom.kind]||1.35)*(cave?1:curRoom===CSTN&&!QST.flags.gen?0.34:0.9+0.1*Math.sin(time*13)*Math.sin(time*7.3))*roomDim:0;roomLight.color.setHex(cave||curRoom===CSTN&&!QST.flags.gen?0x8fd0ff:0xffb46a);roomLight.distance=16;roomLight.intensity+=(tgt-roomLight.intensity)*Math.min(1,dt*5);if(curRoom){const [lx,ly,lz]=curRoom.light,[wx,wz]=toWorld(curRoom,lx,lz);roomLight.position.set(wx,curRoom.y+ly,wz);}}
   for(const f of FLAMES){if(Math.abs(f.m.position.x-p.x)>30||Math.abs(f.m.position.z-p.z)>30)continue;const k=0.8+0.35*Math.abs(Math.sin(time*9+f.ph))*(0.7+0.3*Math.sin(time*23+f.ph*2));f.m.scale.y=f.h*k;f.m.position.y=f.y+f.h*(k-1)/2;}
   sky.position.copy(camera.position);
   sun.position.set(focus.x+SUNDIR.x*19.3,focus.y+SUNDIR.y*19.3,focus.z+SUNDIR.z*19.3);sun.target.position.set(focus.x,focus.y,focus.z);

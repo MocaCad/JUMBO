@@ -19,7 +19,7 @@ The game opens on a little blocky Earth turning in space. Press **Start** and th
 Your progress is saved on your device. The story saves at checkpoints (the start, waking up in the snow, the ice slide and the Great Emperor's igloo). In the valley, your tasks, bag, map pointers and where you are standing are saved every few seconds. If the page reloads, you carry on straight away.
 - **Team up** opens *The heavy sledge*, a job for four that nobody can do alone. See [Team up](#team-up).
 - **Wardrobe** changes your voyager's look, including accessories. Your look is remembered on that device. To change clothes mid-game, press Menu, then Wardrobe.
-- **Options** has graphics, sound effects, talking sounds, music, voices, the film look (light, colour and grain) and animations. If your device has animations switched off in its own settings, the menu tells you so once and offers to turn them on for this game. The music has a slider, which starts at 39%. **Hear the maths** (under Music) plays every tune and maths sound with its graph and its formula.
+- **Options** has graphics, sound effects, typing sound, music, voices, the film look (light, colour and grain) and animations. If your device has animations switched off in its own settings, the menu tells you so once and offers to turn them on for this game. The music has a slider, which starts at 39%. **Hear the maths** (under Music) plays every tune and maths sound with its graph and its formula.
 - **Credits** lists everyone who made the game, including the voice cast.
 
 ## How to play
@@ -155,9 +155,23 @@ The camera tells the story of every quest: it pulls back and shows you where to 
 | The penguins' problems | Side | Pump up the buoy at the end of the chicks' slide, press snow blocks into the holes of three igloos, feed two hungry fishers, and find five lost chicks. Walk up to a chick and it follows you: lead them home to the crèche in a line |
 | Fix the station radio | Main | Find an antenna at the old wreck, a battery in the ice cave and wire by the builders' ice pile, fit them to the radio inside the station, then turn Teffy's dial until the two waves match. You may hear a few others on the way to TEF Headquarters |
 
+| The Keeper's Watch | Main | Starts by itself, two minutes after everything else is done. See below |
+
 A quest only counts what you do yourself: the fish you catch and the parts you pick up while the quest is running, not what is already in your bag. You hand things over with the button (**Lay the table**, **Give the fish**). You can also ask Teffy to do a finished quest again, for a few pebbles.
 
 More quests are on the way. Each one is written into `QUESTS` in `game.js` (search for `QUESTS.push`): a title, what the station says, the steps and what it says when you come back. The step types are listed in a comment above `const QUESTS`.
+
+## The Keeper's Watch: the end of Antarctica
+
+When every quest is done, the station goes quiet. After two minutes of play nine days fly by without any news, one bar of the music for each day. Then you stand beside the chicks in new clothes: a leather jacket in the colour you picked, rugged boots, a scarf and ear muffs instead of a cap. Your glasses and chains stay, and the jacket and the boots are in the wardrobe too. A siren goes off, and Teffy calls you.
+
+1. Answer the call from Headquarters: other voyagers are close, and you will all meet at the Beginning of Everything. On the way, find the watch the last researcher left behind.
+2. Ask the Great Emperor for it.
+3. Give the watch to Teffy, who needs one night, and sleep in any bed. In the morning you pack your bag.
+4. Take the watch. Teffy lives on your left arm from now on.
+5. Say goodbye to everyone at the market, and walk up to the closed valley.
+
+Then everything turns white. The Valley of the Beginning is the next map, and it is not there yet, so you wake up at the gate and can go on playing.
 
 ## The music is maths
 
@@ -189,11 +203,18 @@ There are no music files for the voyage. Every tune is a set of functions, and t
 | Dinner Is Ready! | The feast | three steps to every beat |
 | Home Again | The end of the rescue | `y = c(x) + p(3 - abs(mod(3x, 6) - 3))` |
 
+| Nine Days | Nine days without news | one bar for each day, a little faster every day |
+| Headquarters Calling | The call from Headquarters | short, long, short, long, and T E F in Morse code |
+| An Old Friend | The Emperor and the watch | the Emperor's song, but in major |
+| Why Didn't He? | Teffy alone with the watch | a question, and one slow beep |
+| Teffy on Your Arm | Teffy moves into the watch | ta-da on `x = 16` and `x = 16.75` |
+| Until We Meet Again | Goodbye to the colony | the main theme, white on `x = 48` |
+
 `c(x)` is the chord at that moment, `p` picks one of its notes, and `P` rounds to the nearest note of the scale. The music stays in the background while you are busy, and gets softer while people talk. Stand still for 10 seconds and a loud tune starts; the first move brings the quiet one back. It also takes a rest now and then so you can hear the wind. In the valley and at night two tunes take turns.
 
 ### Every scene has one tune
 
-A scene keeps the same tune from its first picture to its last, softly, and softer still while somebody speaks. Only two scenes have a second tune, because there the story turns from calm to danger: when the blizzard reaches the dock, and when the ice breaks. A tune never changes while somebody is speaking.
+A scene keeps the same tune from its first picture to its last, softly, and softer still while somebody speaks. Only three scenes have a second tune, because there the story turns: when the blizzard reaches the dock, when the ice breaks, and after the silence in the Emperor's igloo. A tune never changes while somebody is speaking.
 
 | Scene | Tune |
 |---|---|
@@ -209,6 +230,12 @@ A scene keeps the same tune from its first picture to its last, softly, and soft
 | The end of the rescue | Home Again |
 | The dark bear | Red Eyes |
 | The computer wakes up | Someone Is Watching |
+| Nine days without news | Nine Days, then only the siren |
+| The call from Headquarters | Headquarters Calling |
+| Asking the Emperor for the watch | His Majesty, a full moment of silence, then An Old Friend |
+| Teffy alone with the watch | Why Didn't He? |
+| Teffy in the watch | Teffy on Your Arm |
+| Goodbye | Until We Meet Again |
 
 #### From one tune to the next
 
@@ -265,13 +292,15 @@ Story scenes also get their own lights and sounds, in the block called THE FILM 
 
 Options > Film look turns the picture part off. Sound effects sets how loud the sounds are. Low graphics keeps the colours and the haze but leaves out the beams and the glow, and a slow device drops them by itself.
 
-## Words with voices
+## Words that are typed
 
-Whatever somebody says is typed out letter by letter, with a small voice for each letter. Everybody has their own: the Captain is low and round, the Great Emperor is deep and slow, Fin is quick and nasal, Nora is high and soft. Signs, logbooks and the storyteller sound like a typewriter. The voices are made from plain waves in `game.js` (`TALKV`), so there are no sound files.
+Whatever somebody says is typed out letter by letter, with the soft click of a keyboard. It is the same click for everybody, made in `game.js` (`keyMake`), so there is no sound file.
 
+- Only people who speak are typed. Signs, the logbook and the storyteller's captions are simply there.
+- Teffy and Headquarters type on the computer the way they always did, and you hear their own voices.
 - Tap the box, or press Enter or E, to see the whole line at once.
-- When a recording from the `voice/` folder plays, the letters stay quiet.
-- Options > Talking sounds switches them off. Sound effects sets how loud they are.
+- When a recording from the `voice/` folder plays, the keyboard is quiet.
+- Options > Typing sound switches the click off. Sound effects sets how loud it is.
 
 ## Film clips
 
