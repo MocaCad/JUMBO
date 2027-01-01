@@ -1,6 +1,6 @@
 # Earth Voyagers: Antarctica
 
-Earth Voyagers is a blocky 3D story game about Antarctica, made for The Earth Foundation (TEF) community by MocaCad. This first chapter is set in Antarctica.
+Earth Voyagers is a blocky 3D story game about Antarctica, made for The Earth Foundation (TEF) community by MocaCad. This first chapter is set in Antarctica, in two parts: the Valley of the Emperors, and behind its gate the Valley of the Beginning.
 
 You make your own voyager, sail south on the cruise ship *Earth Voyager*, and get stranded on the ice when a blizzard hits the dock. Scared penguin chicks lead you through shipwreck debris and an ice arch into a hidden valley, where a whole penguin town lives. You belly-slide down an ice path into the valley with the chicks, meet the Great Emperor and his adviser the Elder, then fish plastic out of the pond and the bay with a fishing rod and run errands for the townsfolk. Every task ends with a real fact about Antarctica.
 
@@ -26,7 +26,8 @@ Your progress is saved on your device. The story saves at checkpoints (the start
 
 | | Keyboard | Touch |
 |---|---|---|
-| Move | W A S D or arrow keys | Joystick, bottom left (only shows on touch screens) |
+| Move | W A S D or arrow keys | Joystick, bottom left. It shows while you play with your fingers and goes away as soon as you use a keyboard or mouse |
+| Run | Hold Shift | Push the joystick all the way up for a moment. Push on up to **RUN** and let go to keep running by yourself; touch the joystick or tap **RUN** to stop. A tap on **RUN** also switches running on and off |
 | Look around | Click the game to grab the mouse, then move it (Esc gives the cursor back). Dragging with the mouse works too. Leave it for a few seconds and the camera goes back behind you | Drag on the screen |
 | Change the camera: behind you or first person | V, or the View button | The black gear on the clock board, top right, then View |
 | Talk | E or Enter | Talk button |
@@ -168,7 +169,7 @@ The TEF Station is the orange hut on stilts with the big screen on its roof, at 
 
 That is **Teffy**: T, E, F, and a Y, because she always asks why. She is an AI, her face is two eyes on the screen, and they follow your finger. From then on she gives out the quests, and the big screen on the roof wakes up over the whole colony. A gold **!** floats over the station when she has a new quest. Walk up to the computer and press **Use**. Quests show up in Tasks, at the top of the screen and on the map, and you can have more than one going at once.
 
-You never have to walk back to the station just to hear "thank you". When the last step is done, the sign with your prize drops down right where you are, and Teffy calls you on a small green card: she says thanks and offers the next job. You can keep walking while she talks. **Later** is always an answer: the job waits at the station.
+You never have to walk back to the station just to hear "thank you". When the last step is done, the sign with your prize drops down right where you are and tells you what comes next. Teffy does not call after every job: the next one waits for you at the station, under the gold **!**. Her card only comes up when every job is done and you have to wait.
 
 The camera tells the story of every quest: it pulls back and shows you where to go, leans in at your side while you work, swings round when you find something, and each part ends with its own little scene. Any of them can be skipped.
 
@@ -194,11 +195,41 @@ When every quest is done, Teffy's card pops up wherever you are: **Continue**, o
 4. Take the watch. Teffy lives on your left arm from now on.
 5. Say goodbye to everyone at the market, and walk up to the closed valley.
 
-The last walk is filmed with moves from a film maker's list: a **worm's eye** view of your boots on the steps, a **crane up** along your back, **tracking** with you to the gate, **over the shoulder** as you look back, and a **push in** past you, deep into the valley. Then your face, with the white mist behind it, and you smile. You walk past the lens, which keeps looking at the valley for a moment before it turns to you, and you step through the gate into the mist until everything is white and quiet.
+The last walk is filmed with moves from a film maker's list: a **worm's eye** view of your boots on the steps, a **crane up** along your back, **tracking** with you to the gate, and then four shots for the last look back, each with one slow move and no zoom. **Over the shoulder:** the camera rises a little and the valley opens up in front of you. **Over the valley:** it glides a little way out. **At your boots:** low on the ground, you turn round and walk past the camera. **Into the distance:** from behind, you walk away between the posts, smaller and smaller, until everything is white and quiet.
 
 The pictures also follow rules of composition: the rule of thirds for you and the Elder, foreground when you wave, symmetry with a chick on each side, leading lines up the steps, a frame within a frame for the valley between its walls of ice, and negative space for the last one, with you small under all that white.
 
-The sign comes down on its chains, **Task complete**, the white stays for a moment, the loading screen comes, and you are back at the main menu. The Valley of the Beginning is the next map, and it is not there yet. **Continue** takes you back to the gate, and you can go on playing.
+The sign comes down on its chains, **Task complete**, the white stays for a moment, the loading screen comes, and you are in the next map: the Valley of the Beginning.
+
+## The Valley of the Beginning: part 2
+
+Behind the white mist lies a second valley, with a town that has stood there since the very first story was told. About 300 seals live in it, and whales swim in its rivers. The land is as big as the first valley, and you can walk everywhere.
+
+First you choose who you travel with: **Solo**, **Public server** or **Party** (see [Playing together](#playing-together)). Then the story starts:
+
+1. **The arrival.** You walk out of the mist with snow on your shoulders, a red nose and your scarf over your mouth. The camera rises over your shoulder, dives into the gorge and flies over the town. Seals wave at you, and a whale leaps out of the river.
+2. **Two seals** meet you at the gate and show you the way through the town to the palace.
+3. **The palace.** The emperor of the seals sits on his throne, the emperor of the whales floats in a great pillar of water, and between them stands Darwin, the brother of the Great Emperor.
+4. **Follow Darwin** through the town. He waits when you fall behind, and stops at six places.
+5. **The guest house.** Other voyagers sit round the fire. Your room is in a caravan. You unpack, put the picture on the table and sleep.
+6. **The next morning**: go and talk to Darwin. On the way your eyes keep getting caught by things: a whale that jumps, a race in the colosseum, whales that pass under the bridge.
+
+There the story stops for now, with **To be continued...** You can keep exploring the whole valley.
+
+| Place | What it is |
+|---|---|
+| The forum | The market square in the middle, with a statue of a whale |
+| The library | Every story of the valley since the very first one |
+| The cave homes | Seals live inside the cliff on the west side, over the river |
+| The food street | Krill, warm bread and the catch of the morning |
+| The colosseum | Races and ball games, and seals in all the seats |
+| The lake of the whales | Towers with their front doors under the water, below a mountain of ice that floats in the air. A waterfall pours out of it |
+| The guest house | The voyagers' house, with caravans beside it |
+| The palace | At the end of the main street |
+
+The minimap and the big map show this valley too, with the name of every place. To go home, walk back up to the gate and press **Go back**; the gate in the first valley brings you here again. Where you are in the story is saved.
+
+The code is in the parts `VALLEY OF THE BEGINNING` in `game.js`: the land (`V2.h`), the town, its people (`FOLK`), the scenes (`v2Arrive`, `v2Walk`, `v2Court`, `v2Inn`, `v2Morning`), Darwin's tour (`TOUR` and `STOPS`) and playing together (`NEAR`).
 
 ## The music is maths
 
@@ -236,12 +267,15 @@ There are no music files for the voyage. Every tune is a set of functions, and t
 | Why Didn't He? | Teffy alone with the watch | a question, and one slow beep |
 | Teffy on Your Arm | Teffy moves into the watch | ta-da on `x = 16` and `x = 16.75` |
 | Until We Meet Again | Goodbye to the colony | the main theme, white on `x = 48` |
+| The Beginning of Everything | Arriving in the second valley | horns on `4, 5, 6, 8, 9, 11`, and everything at once on `x = 24`, when the white opens |
+| Town on the Rivers | Walking through the town | a boat song on `mod(x, 3)`: the left hand rows `0 4 7 9 7 4` |
+| Before Two Thrones | In front of the two emperors | a slow step where `mod(x, 2) = 0`, and a low bell |
 
 `c(x)` is the chord at that moment, `p` picks one of its notes, and `P` rounds to the nearest note of the scale. The music stays in the background while you are busy, and gets softer while people talk. Stand still for 10 seconds and a loud tune starts; the first move brings the quiet one back. It also takes a rest now and then so you can hear the wind. In the valley and at night two tunes take turns.
 
 ### Every scene has one tune
 
-A scene keeps the same tune from its first picture to its last, softly, and softer still while somebody speaks. Only three scenes have a second tune, because there the story turns: when the blizzard reaches the dock, when the ice breaks, and after the silence in the Emperor's igloo. A tune never changes while somebody is speaking.
+A scene keeps the same tune from its first picture to its last, softly, and softer still while somebody speaks. Only four scenes have a second tune, because there the story turns: when the blizzard reaches the dock, when the ice breaks, when you first see the Emperor, and after the silence in his igloo. A tune never changes while somebody is speaking.
 
 | Scene | Tune |
 |---|---|
@@ -250,7 +284,7 @@ A scene keeps the same tune from its first picture to its last, softly, and soft
 | Waking up | Two Small Faces |
 | Into the valley | Valley of Emperors |
 | The ice slide | The Big Slide |
-| The Great Emperor | His Majesty |
+| The Great Emperor | Before the Emperor, then His Majesty from the moment you see him |
 | The night | Southern Lights |
 | The talk about the melting ice | Meltwater |
 | The icequake | White Wall |
@@ -263,6 +297,11 @@ A scene keeps the same tune from its first picture to its last, softly, and soft
 | Teffy alone with the watch | Why Didn't He? |
 | Teffy in the watch | Teffy on Your Arm |
 | Goodbye | Until We Meet Again |
+| Arriving in the second valley | The Beginning of Everything |
+| The walk with the two seals | Town on the Rivers |
+| The two emperors | Before Two Thrones |
+| The guest house | Southern Lights |
+| The next morning | Valley Morning |
 
 #### From one tune to the next
 
@@ -270,7 +309,28 @@ A tune is never cut off. It plays to the end of its phrase while it sinks away, 
 
 - Walking along the edge of the market no longer flips the music. A new part of the valley gets its tune when you stay there for a few seconds and the last tune has had its time.
 - Before the blizzard and the icequake the music sinks first, so the danger has room to arrive.
+- Big moments land on the picture: the first beat falls exactly when the blizzard comes, when the ice breaks, when you first see the Emperor and when the dark bear appears.
+- In the Valley of Emperors the pictures follow the tune. The tunnel is quiet, the first beat is the light in your eyes, the big theme starts when the valley opens, the small busy part belongs to the chicks and the town, and the theme comes back for the last wide view.
 - While somebody talks the music goes down gently instead of stopping.
+
+#### You build the music
+
+The music behaves like a film trailer: it builds up, stops dead and comes back with a hit. Here it is the player who sets it off (`musLive` and `musSoft` in `game.js`).
+
+Three tunes are made in three layers of the same length that play together: the pulse, the drums and the theme.
+
+| Where | What the music does |
+|---|---|
+| Climbing the icicle | The pulse starts alone. The drums join after the sixth lump of ice, the theme after the eleventh. A lump over your head stops the music dead, and a dodge brings it back with one big hit on the next half beat. If the ice hits you there is no hit, and the theme stays away for four seconds. The bass goes before the top, so the last hit is the biggest |
+| Running after the chicks | The closer you get to the ice arch, the more of the tune you hear. The bass goes just before the arch |
+| The ice slide | The pulse, a held breath, a hit when you let go, then the theme. No bass while you look through your own eyes, and a hit in the snow drift |
+| The blizzard, the falling icicle, the dark bear | A held breath, then a hit on the picture |
+| A scene where time stands still | The music stops with it and comes back with a hit |
+| Walking in the valley | The calm tunes stay as they are. While you run, skate, sled, reel in trash or push the heavy sledge, a light beat joins in, and it fades when you slow down |
+| Catching Pip, pulling something out of the water | One hit, on the beat |
+| In the water | The music gets duller the colder you are, and opens up when you climb out |
+
+Every hit is a chord in the key of the tune that is playing, moved onto the chord of that moment. New layers always come in at the start of a bar. On low graphics the three tunes stay in one piece to save memory; the stops, the hits and the beat are the same.
 
 **Hear the maths**, in the options, plays all of them, and a few more that are only there to listen to.
 
@@ -284,9 +344,21 @@ The other sounds are worked out from functions too, and each one comes from the 
 - **Footsteps** are quiet and muffled, and different on snow, the paths, ice, wood and stone.
 - **Water** laps at the edge of the bay, penguins splash when they dive, and the stoves crackle.
 
-## Playing together (getting ready)
+## Playing together
 
-The new valley behind the mist will be a place to play with others. Its map and story are still to come, so the white brings you back to the gate for now, but what is needed underneath is done: a server that decides where everybody is, movement that feels instant and looks smooth on slow connections, rooms, and a chat with quick phrases or up to 12 words. How it works, and how to put the server online, is in [server/README.md](server/README.md).
+The Valley of the Beginning is made to be visited with others. At the gate you choose:
+
+| | Who you meet | Chat |
+|---|---|---|
+| **Solo** | Nobody. The voyagers in the guest house are played by the game | |
+| **Public server** | Up to eight voyagers in one valley. When it is full, the next one opens | Ready-made phrases only |
+| **Party** | Up to five friends, with a code of six letters and numbers | Phrases, or up to 12 words through the word filter |
+
+One player's device runs the valley for everybody. If that player leaves or loses the connection, the next player's device takes over by itself and everybody stays where they are. Names come from a list, so nobody has to give their own. Everyone can be muted or reported from the list of voyagers.
+
+**This has to be switched on once**, in Supabase: [supabase/README.md](supabase/README.md). Until then the two online choices are grey and Solo works right away.
+
+For bigger worlds there is a server of its own in [server/README.md](server/README.md).
 
 Options has a setting for the chat: everyone's messages, quick phrases only, or off.
 
@@ -318,6 +390,12 @@ Story scenes also get their own lights and sounds, in the block called THE FILM 
 - `FCUES` says which sound plays when (`audio/film/`), and where the music holds its breath (`hush`).
 
 Options > Film look turns the picture part off. Sound effects sets how loud the sounds are. Low graphics keeps the colours and the haze but leaves out the beams and the glow, and a slow device drops them by itself.
+
+## Achievements and secrets
+
+Open the **Journal** from the main menu or the game menu to see what you have earned, your finds from the shore and what the colony has built. There are 24 achievements: common, rare and diamond. An achievement waits for a quiet moment, so it never talks over a scene.
+
+There are also ten **secret** ones. The journal shows them as **???** with a small riddle, and the name appears when you find it. They are only for fun: *Legend of the Ice* does not need them.
 
 ## Why it stays fun (and what is left out on purpose)
 
