@@ -203,33 +203,88 @@ The sign comes down on its chains, **Task complete**, the white stays for a mome
 
 ## The Valley of the Beginning: part 2
 
-Behind the white mist lies a second valley, with a town that has stood there since the very first story was told. About 300 seals live in it, and whales swim in its rivers. The land is as big as the first valley, and you can walk everywhere.
+Behind the white mist lies a second valley: a walled winter city between the mountains and the sea, laid out like the plan of an old imperial city. About 400 sea lions live in it, and some 70 whales swim in its river, its canal, its lake and the open sea. It is much bigger than the first valley, every floor of every house is two voyagers high, and you can walk everywhere.
+
+The streets that are blue on the map are **clear ice**: look down, and you see the whales pass under your feet. Walking on them is just like walking on the pavement.
 
 First you choose who you travel with: **Solo**, **Public server** or **Party** (see [Playing together](#playing-together)). Then the story starts:
 
-1. **The arrival.** You walk out of the mist with snow on your shoulders, a red nose and your scarf over your mouth. The camera rises over your shoulder, dives into the gorge and flies over the town. Seals wave at you, and a whale leaps out of the river.
-2. **Two seals** meet you at the gate and show you the way through the town to the palace.
-3. **The palace.** The emperor of the seals sits on his throne, the emperor of the whales floats in a great pillar of water, and between them stands Darwin, the brother of the Great Emperor.
-4. **Follow Darwin** through the town. He waits when you fall behind, and stops at six places.
+1. **The arrival.** You come out of the canyon with snow on your shoulders, a red nose and your scarf over your mouth. The camera rises over your shoulder until you see the whole city, dives through the gate and flies over the forum. Seals wave at you, and a whale leaps out of the river.
+2. **Two sea lions** meet you at the gate and show you the way through the town to the palace.
+3. **The palace.** The emperor of the seals sits on his throne, the emperor of the whales sits in an alcove of blue ice blocks with the tail of a whale on top, and between them stands Darwin, the brother of the Great Emperor.
+4. **Follow Darwin** through the town. He waits when you fall behind, and stops at seven places.
 5. **The guest house.** Other voyagers sit round the fire. Your room is in a caravan. You unpack, put the picture on the table and sleep.
 6. **The next morning**: go and talk to Darwin. On the way your eyes keep getting caught by things: a whale that jumps, a race in the colosseum, whales that pass under the bridge.
 
-There the story stops for now, with **To be continued...** You can keep exploring the whole valley.
+### Darwin's first task: clean the water
+
+Oil floats in the river, in the lake and at the harbour, and it sticks to the skin of the whales. Darwin sends you to clean it, together with your team.
+
+1. **Load up and drive.** The crate with the supplies goes on a big sled. One of you steers, the others ride along. Teffy lights up the three places on the map: the western bridge, the lake of the whales and the harbour. The last one is the largest.
+2. **Three jobs at the same time.** One puts the **boom** round the oil so that it can't spread, one works the **skimmer** that sucks it up, one sprays the **detergent** on what is left. Hold the button; your teammates take the jobs that you don't.
+3. **Careful, slippery!** There is oil on the ground too. Run over it and you fall. Scrub it away with a sponge.
+4. **The whale.** At the lake a whale is covered in oil and can hardly breathe. He asks you to scrub him: rub the stains with your finger or the mouse, or hold E.
+5. **The water is clean!** Your whole team gives a high five and jumps, with a spotlight and a wheel of light turning behind you.
+6. **Darwin's courtyard.** He stands among his ice sculptures, stamps your task, and a **gold coin** jumps onto the screen. Then the guards shut the gates behind you. One of your friends is not happy about that. (If you want to visit the emperors again later, ask the guards at the door.)
+
+### The task board
+
+It stands on the forum. The team needs **five** of the seven jobs, in any order. Every job pays one gold coin:
+
+| Job | What you do |
+|---|---|
+| Dark lamps | Four lamps on the quay have gone out |
+| Warm bread | Three loaves: to the library, the harbour and the cave homes |
+| Too much snow | Five heaps of snow at the warm baths |
+| Pages in the wind | The wind has blown six pages out of the library |
+| Ball game | Three goals in the colosseum |
+| Once round the ice circus | Through all the rings before the time is up |
+| The lost pup | He is somewhere near the lighthouse. Bring him home to the cave homes |
+
+With gold you can **buy** at every market stall: a snack that makes you faster, a ball of your own, a little whale that swims through the air beside you, a royal cape or a crown of ice.
+
+After that comes **To be continued...**, and you can keep exploring the whole valley.
+
+### Teffy in the watch
+
+Press the watch button or **T**. You see the time and everything Teffy has told you so far. She says good night when you go to bed and wakes you up in the morning.
 
 | Place | What it is |
 |---|---|
-| The forum | The market square in the middle, with a statue of a whale |
-| The library | Every story of the valley since the very first one |
-| The cave homes | Seals live inside the cliff on the west side, over the river |
+| The palace | In the middle of the city, on two terraces, with a great hall, a window like a snowflake and towers all round |
+| The forum | The market square, with a statue of a whale and a ring of clear ice |
+| The library | A house with giant books for towers. Seven books to read, Opal's quiz, a globe to spin, and pups who want a story |
+| The harbour | The whole west side lies by the sea: a quay with lamps and benches, three piers with boats, a lighthouse, and big whales that leap |
 | The food street | Krill, warm bread and the catch of the morning |
-| The colosseum | Races and ball games, and seals in all the seats |
+| The colosseum | Races and ball games, and sea lions in all the seats. There are balls to kick |
+| The ice circus | Sea lions race round a long track on their bellies |
+| The warm baths | Three steaming pools |
+| The temple | A round temple on a hill, with an aqueduct |
+| The cave homes | Three streets of doors, one above the other, cut into the mountain in the east. Stairs lead up |
 | The lake of the whales | Towers with their front doors under the water, below a mountain of ice that floats in the air. A waterfall pours out of it |
-| The guest house | The voyagers' house, with caravans beside it |
-| The palace | At the end of the main street |
+| The guest house | An orange chalet with a fire, cocoa, a music box, a guest book and the board with the valley postcards. Your own room is in the caravan beside it: sleep there until morning or evening |
+| The swimming schools | Where pups practise before their first swim with the whales: the slide is the edge of the ice, the drums are the waves, the see-saw is a floe that tips over |
+| The ice watch | Two balloons sewn from old sails, each on a rope, with a look-out who searches for open water for the whales |
 
-The minimap and the big map show this valley too, with the name of every place. To go home, walk back up to the gate and press **Go back**; the gate in the first valley brings you here again. Where you are in the story is saved.
+### The ship that stayed
 
-The code is in the parts `VALLEY OF THE BEGINNING` in `game.js`: the land (`V2.h`), the town, its people (`FOLK`), the scenes (`v2Arrive`, `v2Walk`, `v2Court`, `v2Inn`, `v2Morning`), Darwin's tour (`TOUR` and `STOPS`) and playing together (`NEAR`).
+Everything in this valley has a reason to be there. No tree grows in Antarctica, so all the wood, rope, cloth and paint comes from one ship, the **Polar Lantern**, which froze fast in the ice long ago. Her crew walked home safely in spring and gave away what they could not carry. The flags over the streets are cut from her sails, one for every whale calf that came home. The houses have colours so that families find the way home in a white-out. The guest house was her deck, and the caravans were her cabins. The cloth fish on masts show the cold wind that rolls down from the high ice to the sea.
+
+You find this out by yourself: small signs stand next to the things (`STORY`, `signAt`), sea lions talk about it at home, and the library has the book *The ship that stayed*. **When you add something to this valley, give it a place in this story first.**
+
+### Every door opens
+
+Walk up to any front door and press **Go in**. Behind it is a home with its own colour, furniture and family of sea lions. Jump on the bed, taste the soup, play the shells, ride the rocking fish, and in some homes pet a whale calf that comes up through the floor. A home is built from the number of its house when you go in (`homeRoom`), so it is always the same one, and it is cleared away when you leave. The library, the guest house, the caravans and the palace are rooms too. Eleven things to do are on the board in the guest house (`DIDS`).
+
+**The windows** are interior mapping (`WINMAT`): behind the glass the graphics chip works out a room with walls, a floor, furniture and somebody at home, and it shifts as you walk past. Nothing is really built there. Low graphics shows plain lit windows.
+
+### How the town keeps itself in order
+
+When the town is built, three checks run over it. `solidSeen` gives a wall to everything you can see that stands in your way. `waysFix` leads Darwin's tour, the morning walk and the crowd round stalls and houses. `padY` holds the floors that are higher than the land. The voyager and the camera only look at somebody who is really in the picture (`clearTo`, `seenNow`), and nobody you cannot see can push you.
+
+The minimap and the big map show this valley too, with the name of every place. To go home, walk out of the south gate into the canyon, up to where the mist begins, and press **Go back**; the gate in the first valley brings you here again. Where you are in the story is saved.
+
+The code is in the parts `VALLEY OF THE BEGINNING` in `game.js`: the land (`landAt`), the streets (`E2D`), the city, its people (`FOLK`), what moves by itself (`MOTION AND LIGHT`: feet that find the step, the cape, balls, smoke and lamps), the scenes (`v2Arrive`, `v2Walk`, `v2Court`, `v2Inn`, `v2Morning`), Darwin's tour (`TOUR` and `STOPS`), the three oil spills (`OILS`), the courtyard and the gates (`v2Office`, `v2Gates`), the task board and the shop (`JOBS2`, `GOODS2`), the watch (`watchOpen2`) and playing together (`NEAR`).
 
 ## The music is maths
 

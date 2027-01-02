@@ -30,6 +30,8 @@ for(const d of[B,C,D])await d.core.start('code',r.code.toLowerCase());[A,B,C,D].
 ok([A,B,C,D].every(a=>[A,B,C,D].every(b=>a===b||sees(a,b))),'everybody sees everybody');ok([B,C,D].every(d=>at(d,A)==='0,0,0,0')&&at(B,D)==='30,60,0,0','and where they are');
 C.core.move([500,-300,100,0]);await run(1500);ok([A,B,D].every(d=>at(d,C)==='500,-300,100,0'),'a step arrives on every device');
 B.core.speak({q:1});await run(1000);ok([A,C,D].every(d=>d.ev.some(e=>e[0]==='say'&&e[1]===B.core.k&&e[2].q===1)),'a phrase is heard by everybody');ok(D.core.speak({x:'hello friends'})===true,'typing is fine in a party');await run(900);ok(A.ev.some(e=>e[0]==='say'&&e[2].x==='hello friends'),'and arrives');
+// the team cleans the same water: what one does counts for everybody, and nobody can turn it back
+B.core.work([1,1,40,0,0,0,100]);await run(900);C.core.work([1,1,10,70,0,0,0]);await run(1500);ok([A,D].every(d=>d.core.W.join()==='1,1,40,70,0,0,100')&&B.core.W.join()===C.core.W.join(),'work done together adds up on every device',A.core.W.join());D.core.work([2,1,5,0,0,0,0]);await run(1500);ok([A,B,C].every(d=>d.core.W.join()==='2,1,5,0,0,0,0'),'the next place replaces the last one');D.core.work(['x']);D.core.work([2,1,999,-5,0,0,0]);await run(900);ok(A.core.W.join()==='2,1,100,0,0,0,0','nonsense numbers are cut to size');
 const quiet=sent;await run(10000);ok(sent-quiet<22,'almost nothing is sent while everybody stands still',(sent-quiet)+' in ten seconds');
 // the host says goodbye
 A.core.leave();await run(6000);ok(B.core.host&&!C.core.host&&!D.core.host,'the host leaves: the next player who joined takes over');ok(!sees(B,A)&&!sees(C,A)&&!sees(D,A),'the one who left is gone for everybody');ok(sees(C,D)&&sees(D,B)&&sees(B,C),'and nobody else is lost');

@@ -387,6 +387,26 @@ In the order you hear them.
 | `v2_darwin_2.mp3` | Darwin | [obedient] [proud] Yes, Your Majesty. I shall personally escort him. (For a girl: her) |
 | `v2_darwin_3.mp3` | Darwin | [proud] [warm] This is all of the valley, and there is more, but... you can explore on your own. |
 | `v2_darwin_4.mp3` | Darwin | [warm] [tired] Rest here for today. Go wind up. Will meet you tomorrow morning. |
+| `v2_teffy_2.mp3` | Teffy (recorded) | [happy] [caring] Goodnight, voyager! |
+| `v2_teffy_3.mp3` | Teffy (recorded) | [teasing] [excited] Wakey wakey, sleepy head! Time for a new adventure! |
+| `v2_darwin_5.mp3` | Darwin | [happy] [proud] Welcome again to the Valley of the Beginning. I will give you your first task today. |
+| `v2_darwin_6.mp3` | Darwin | [calm] [worried] To win the support of His Majesty the whale, I believe you should start by cleaning the water, since the oils have been floating and covering their skins, I believe. |
+| `v2_teffy_4.mp3` | Teffy (recorded) | [worried] [sad] The oil coats the skin of the whales, making their skin irritated, or even, in the worst cases, covers their nostrils, where it leads to suffocation. |
+| `v2_darwin_7.mp3` | Darwin | [calm] [proud] Use the booms, skimmers or detergents, your choice. Complete it and meet me in the palace courtroom office. I will stamp the completion of the task. |
+| `v2_teffy_5.mp3` | Teffy (recorded) | [determined] [happy] I will locate where each pollution is, and tell you their locations. Calculating... Found it! They are near the western bridge, and the lake of the whales, and lastly, the harbour. Let’s go now, Voyager! |
+| `v2_teffy_6.mp3` | Teffy (recorded) | [surprised] [determined] There’s the oil! Put the boom around it first, so it can’t spread! |
+| `v2_teffy_7.mp3` | Teffy (recorded) | [worried] [caring] Careful, voyager! The oil is really slippery. Walk slowly! |
+| `v2_teffy_8.mp3` | Teffy (recorded) | [worried] [sad] Oh no, look! That poor whale is covered in oil. He needs our help! |
+| `v2_whale_4.mp3` | The oily whale | [sad] [worried] Voyagers... could you please scrub the oil off my skin? It burns, and I can hardly breathe. |
+| `v2_whale_5.mp3` | The oily whale | [happy] [laughing] That feels so good! Thank you, little voyagers. The sea will not forget this. |
+| `v2_teffy_9.mp3` | Teffy (recorded) | [thrilled] [proud] It’s all clean! We did it! Look how happy they are! |
+| `v2_darwin_8.mp3` | Darwin | [calm] [curious] Have you completed your work? |
+| `v2_darwin_9.mp3` | Darwin | [thoughtful] [strict] Hmm..... |
+| `v2_darwin_10.mp3` | Darwin | [happy] [proud] Alright, I have already received positive remarks from the whales. |
+| `v2_darwin_11.mp3` | Darwin | [proud] [satisfied] I will stamp the completion of the task. |
+| `v2_darwin_12.mp3` | Darwin | [happy] [proud] Here is your prize. It’s a gold coin, and you can use it to buy anything in this valley. |
+| `v2_darwin_13.mp3` | Darwin | [calm] [happy] Now for your next task: help out the sea lions. There are multiple quests, you can see them on the task board. Your team needs to do at least 5 tasks for its completion. |
+| `v2_darwin_14.mp3` | Darwin | [busy] [friendly] Now go, I have some work to do. |
 
 ## Credits for the voice cast
 
