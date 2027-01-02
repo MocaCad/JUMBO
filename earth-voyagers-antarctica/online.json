@@ -1,7 +1,7 @@
 {
   "server": "",
   "supabase": {
-    "on": false,
+    "on": true,
     "url": "https://xmcyudusdxfjvxdeoveb.supabase.co",
     "key": "sb_publishable_-B2AefH1L3bSqK2IkBH_uA_ZNAuJOGJ"
   }

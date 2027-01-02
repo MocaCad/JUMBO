@@ -401,7 +401,7 @@ The other sounds are worked out from functions too, and each one comes from the 
 
 ## Playing together
 
-The Valley of the Beginning is made to be visited with others. At the gate you choose:
+The Valley of the Beginning is made to be visited with others. You choose at the gate, and later at any time with the **button with the two voyagers** under the clock:
 
 | | Who you meet | Chat |
 |---|---|---|
@@ -411,7 +411,9 @@ The Valley of the Beginning is made to be visited with others. At the gate you c
 
 One player's device runs the valley for everybody. If that player leaves or loses the connection, the next player's device takes over by itself and everybody stays where they are. Names come from a list, so nobody has to give their own. Everyone can be muted or reported from the list of voyagers.
 
-**This has to be switched on once**, in Supabase: [supabase/README.md](supabase/README.md). Until then the two online choices are grey and Solo works right away.
+When you load the page again, you come back into your party by yourself. Real friends take the place of the voyagers that the game plays, and when you clean the oil together, everybody's work counts for everybody.
+
+**It is switched on** (`online.json`). How it works, what is saved and how to switch it off: [supabase/README.md](supabase/README.md). Without the internet the two online choices do not work, and Solo always does.
 
 For bigger worlds there is a server of its own in [server/README.md](server/README.md).
 

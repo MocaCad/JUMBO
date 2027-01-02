@@ -2,7 +2,11 @@
 
 The game has a job called **The heavy sledge** (main menu, **Team up**). Four friends open a gate, build a bridge and push a sledge to the TEF flag, and nobody can do it alone. With helpers it works right away, without the internet. The **Valley of the Beginning** can be visited together too, on a public server or in a party. This folder is what both need to work **with friends**.
 
-## Switch it on (once, about five minutes)
+## It is switched on
+
+Since 2 January 2027 the tables are in the project **earth-voyagers**, guests may sign in, public channels are off, and `online.json` says `"on": true`. Both files in `migrations/` went in together, as one migration named `foundations_and_valley`. **To switch it off**, change that to `"on": false`: the online choices turn grey, and everything else works as before.
+
+## Switch it on in a new project (once, about five minutes)
 
 If you are not old enough for your own account, ask an adult to help.
 
@@ -59,6 +63,8 @@ No real names, no e-mail addresses, no ages. The chat goes through the same word
 | 100 messages a second | One full room at a time, or two or three small ones |
 | 2 million messages a month | About nine hours of play in full rooms, more in small ones. Nothing is sent while everybody stands still |
 | A project without visitors for a week goes to sleep | Open the dashboard and press **Restore** |
+
+**A whole class at once:** Supabase lets [30 new guests an hour](https://supabase.com/docs/guides/auth/auth-anonymous) in from one internet connection. Everybody on the school Wi-Fi counts together. You can set it higher before the lesson under **Authentication**, **Rate Limits**. Who has played before on the same device does not count as new.
 
 For bigger worlds with many players there is the server in `server/`, which does not count messages.
 
