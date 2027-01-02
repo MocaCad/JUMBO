@@ -8,8 +8,19 @@ let bad=0;const ok=(c,t,x='')=>{console.log((c?'  ok   ':'  FAIL ')+t+(x!==''?' 
 console.log('Chat');
 const no=(t,why)=>{const r=N.cleanChat(t);ok(!r.ok&&r.why===why,'blocked: '+why,t.slice(0,46));},yes=t=>{const r=N.cleanChat(t);ok(r.ok,'allowed',t.slice(0,60));};
 yes('Hello everyone!');yes('The pen is mine, ok. me too');yes('one two three go');yes('آؤ پینگوئن کی مدد کریں');yes('Meet me at the big ice block in 5 minutes');yes('We need 4 fish and 2 squid');
-no('one two three four five six seven eight nine ten eleven twelve thirteen','long');no('a'.repeat(81),'long');no('call 0300 1234567','private');no('go to example.com now','private');no('add me on insta','private');no('mail me at a@b','private');no('zero three zero zero one two','private');no('what is your address','private');no('  \u200b ','empty');
+no('one two three four five six seven eight nine ten eleven twelve thirteen','long');no('a'.repeat(81),'long');no('call 0300 1234567','private');no('go to example.com now','private');no('add me on insta','private');no('write to me@home','private');no('zero three zero zero one two','private');no('what is your address','private');no('  \u200b ','empty');
 {const r=N.cleanChat('f u c k');ok(!r.ok&&r.why==='words','blocked: words (spelled out)');const q=N.cleanChat('sh1t');ok(!q.ok&&q.why==='words','blocked: words (with numbers)');}
+
+// the long list (words/words.bin): many languages, and the tricks. The bad words in this test are written backwards in base64, so this file stays clean
+console.log('Words');
+{const fs=await import('node:fs'),W=new URL('../words/',import.meta.url);N.setWords(fs.readFileSync(new URL('words.bin',W)),fs.readFileSync(new URL('friendly.txt',W),'utf8'));
+ const B='a2N1Zg== aGN0aWI= ZXZpbGFudQ== c2dnZXM= YXlpdHVoYw== ZG9oY25lYg== ZWxvaHNzYQ== dG9nZ2Fm'.split(' ').map(x=>[...Buffer.from(x,'base64').toString()].reverse().join(''));
+ const map=(a,f)=>w=>[...w].map(c=>a[c]||c).join(''),from=n=>w=>[...w].map(c=>String.fromCodePoint(n+c.charCodeAt(0)-97)).join(''),T={plain:w=>w,'in a line':w=>'you are a '+w+' ok',capitals:w=>w.toUpperCase(),'l e t t e r s':w=>[...w].join(' '),dots:w=>[...w].join('.'),numbers:map({a:'4',e:'3',i:'1',o:'0',s:'5'}),signs:map({a:'@',s:'$',i:'!'}),looong:w=>w.replace(/[aeiou]/,'$&$&$&$&'),'other alphabets':map({a:'\u0430',e:'\u0435',o:'\u043e',c:'\u0441',i:'\u0456'}),'invisible letters':w=>[...w].join('\u200b'),'soft hyphens':w=>[...w].join('\u00ad'),'wide letters':from(0xff41),'fancy letters':from(0x1d4ea),'flag letters':from(0x1f1e6),'circle letters':from(0x24d0),'box letters':from(0x1f130),accents:w=>[...w].join('\u0301'),stars:w=>w[0]+'*'+w.slice(2),pictures:w=>w.slice(0,2)+'\u{1f427}'+w.slice(2),underlines:w=>[...w].join('_')};
+ for(const k in T){const miss=B.filter(w=>N.cleanChat(T[k](w)).ok);ok(!miss.length,'found: '+k,B.length-miss.length+' of '+B.length);}
+ for(const t of ['come to the harbour with me','the class passes the glass to the assistant','I saw a peacock and a cockatoo','success! great drawing','my analysis of the document','we race to Paris and Sussex','bhai jaldi aao, mahal chalte hain','mujhe madad chahiye','hola amigo, vamos al palacio','on va au palais ensemble','wir gehen zum Palast','teşekkür ederim arkadaşım','مرحبا كيف حالك يا صديقي','آپ کیسے ہیں دوست','नमस्ते आप कैसे हैं'])yes(t);
+ const pub=(t,w)=>{const r=N.cleanChat(t,true);ok(w?!r.ok&&r.why===w:r.ok,'public server: '+(w||'allowed'),t);};
+ for(const t of ['hello everyone!','lets race to the harbour','can you help me clean the oil?','chalo mahal chalte hain','I need 3 coins','wow that whale is huge'])pub(t);
+ for(const t of ['I am 12','how old are you','where do you live','where are you from','send me a pic'])pub(t,'private');for(const t of ['are you a girl','I am a boy from Lahore','meet my friend Zorbflex','k i d','room 42'])pub(t,'plain');}
 
 console.log('Rules');
 {const m=N.MAPS.test,s=N.newState(0,14,0);for(let i=0;i<90;i++)N.step(s,{mx:0,mz:-100},m);ok(Math.abs(14-s.z-3*5.2)<1,'three seconds of walking',(14-s.z).toFixed(1)+' m');

@@ -32,13 +32,13 @@ If the game moves to another address, add that address to `ORIGINS` in `render.y
 | Clock synchronisation | The game asks for the server's time and takes half of the round trip off. Only the quickest answers count | `Client.ping`, `Client.pong` |
 | Lag compensation | The server remembers the last second. A snowball is flown against where everybody was at the moment the thrower saw, up to 300 ms back | `Room.throwBall`, `Room.moveBall` |
 | Matchmaking | Quick match picks the fullest open room with a free place, or opens a new one. Private rooms have a 6-letter code. A lost player has 20 seconds to come back to the same place | `Lobby` in `shared.js` |
-| Chat | 20 quick phrases, or up to 12 words and 80 letters | `cleanChat`, `Room.say` |
+| Chat | 45 quick phrases, or up to 12 words and 80 letters | `cleanChat`, `Room.say` |
 
 `shared.js` is made from the same file as the game, so both always follow the same rules. Don't change it here.
 
 ## Keeping it friendly
 
-Names are picked from two lists, so nobody types a real name. The server blocks bad words (English, Spanish, Arabic, and Hindi or Urdu in English letters), phone numbers, addresses, links and the names of other chat apps, and it stops people who send too much. Anybody can mute or report a player. After three reports from different players, that player can only use quick phrases for ten minutes, and the report is written in the server's log. A filter never catches everything, so look at the log now and then, and tell players to use Report.
+Names are picked from two lists, so nobody types a real name. The server blocks bad words (from more than 700 languages, dialects and kinds of slang), phone numbers, addresses, links and the names of other chat apps, and it stops people who send too much. Anybody can mute or report a player. After three reports from different players, that player can only use quick phrases for ten minutes, and the report is written in the server's log. A filter never catches everything, so look at the log now and then, and tell players to use Report.
 
 ## Try it on a computer
 
@@ -48,4 +48,4 @@ Names are picked from two lists, so nobody types a real name. The server blocks 
 
 A map is a list of numbers: `NETS.addMap('valley', {half, box, cyl, ice, spawn, max, need})`. `need` is how many players must be there before it starts; the countdown then ends at the same moment for everybody. Set `ONLINE.map` to the new name.
 
-The word list comes from [naughty-words](https://github.com/LDNOOBW/naughty-words-js), CC BY 4.0, changed and stored as numbers. WebSockets: [ws](https://github.com/websockets/ws), MIT licence.
+The word lists are in `../words` (sources and licences: [words/README.md](../words/README.md)). Without that folder the server only uses the short list inside `shared.js`, from [naughty-words](https://github.com/LDNOOBW/naughty-words-js), CC BY 4.0, changed and stored as numbers. WebSockets: [ws](https://github.com/websockets/ws), MIT licence.

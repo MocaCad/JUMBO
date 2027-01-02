@@ -51,7 +51,7 @@ There are two kinds of channel. In `room:<id>` the host speaks and everybody lis
 | `team_results` | How fast teams were, without names | Every player |
 | `private.reports` | Reports about unkind messages | Only you, in the dashboard |
 
-No real names, no e-mail addresses, no ages. The chat goes through the same word filter as before, and every device checks it again.
+No real names, no e-mail addresses, no ages. The chat goes through the word filter ([words/README.md](../words/README.md)), every device checks every message again, and on the public server only words from a friendly list get through.
 
 `profiles` and `saves` are ready but the game does not use them yet.
 

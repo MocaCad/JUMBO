@@ -401,15 +401,17 @@ The other sounds are worked out from functions too, and each one comes from the 
 
 ## Playing together
 
-The Valley of the Beginning is made to be visited with others. You choose at the gate, and later at any time with the **button with the two voyagers** under the clock:
+The Valley of the Beginning is made to be visited with others. You choose at the gate, and later at any time in the menu (the **gear** on the clock board), under **PLAY TOGETHER**. There you also see which server or party you are on and who is there, and you can mute, report or leave:
 
 | | Who you meet | Chat |
 |---|---|---|
 | **Solo** | Nobody. The voyagers in the guest house are played by the game | |
-| **Public server** | Up to eight voyagers in one valley. When it is full, the next one opens | Ready-made phrases only |
-| **Party** | Up to five friends, with a code of six letters and numbers | Phrases, or up to 12 words through the word filter |
+| **Public server** | Up to eight voyagers in one valley. When it is full, the next one opens | Quick words, or typing with plain friendly words |
+| **Party** | Up to five friends, with a code of six letters and numbers | Quick words, or typing up to 12 words |
 
 One player's device runs the valley for everybody. If that player leaves or loses the connection, the next player's device takes over by itself and everybody stays where they are. Names come from a list, so nobody has to give their own. Everyone can be muted or reported from the list of voyagers.
+
+**The chat bar** is on the right, just above the bag. Type and send (on a keyboard: **Enter** goes straight into it), or press the button with the three lines for the quick words. Blocked words from more than 700 languages, dialects and kinds of slang do not get through, also when somebody writes them with numbers, spaces, stars or strange letters. On the public server, where strangers meet, only words from a friendly list work. How it works and how to add words: [words/README.md](words/README.md).
 
 When you load the page again, you come back into your party by yourself. Real friends take the place of the voyagers that the game plays, and when you clean the oil together, everybody's work counts for everybody.
 
@@ -500,6 +502,7 @@ Clips load when their cutscene starts. The live shot plays instead when a clip i
 | `voice/` | Voice recordings for the dialogue (see `voice/README.md`). Teffy's lines are already in there |
 | `clips/` | Finished film clips that play in place of a live shot (see Film clips below) |
 | `server/`, `render.yaml` | The multiplayer server and how to put it online |
+| `words/` | The blocked words of the chat (as numbers, not readable) and the friendly words |
 | `online.json` | The address of the multiplayer server. Empty means there is none yet |
 | `audio/film/` | Short film sounds for the story scenes: booms, risers, wind, heartbeats |
 | `audio/` | Recorded music, such as the song for the secret party (see `audio/README.md`) |
@@ -510,5 +513,6 @@ Clips load when their cutscene starts. The live shot plays instead when a clip i
 - Block and prop models: [KayKit](https://kaylousberg.com) by Kay Lousberg and [Quaternius](https://quaternius.com), CC0
 - The voices of Teffy and TEF Headquarters: acted with [Qwen3-TTS](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) (Apache 2.0 licence), one direction per line, and given their own sound with [Chatterbox](https://github.com/resemble-ai/chatterbox) (MIT licence). Their sound, and the voice of the last keeper, come from [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0 licence). No real person was copied
 - Music and maths sounds: made from functions for this game. The idea comes from the maths videos by Sound Factory (@Sound-Factory-x8t), Sound Labs (@sound.labs8), theglobely, MathNovaTutor and offsrambledegg. The curves `tan(x³/20)` and `sin(8/x)` are after Sound Factory (@Sound-Factory-x8t), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- The word filter of the chat is built from open lists by LDNOOBW and LDNOOBWV2, ProfanityBench, Banned-words, profanity.csv, cuss and washyourmouthoutwithsoap: licences in [words/README.md](words/README.md)
 - Font: [Pixelify Sans](https://fonts.google.com/specimen/Pixelify+Sans), SIL Open Font Licence
 - Story, characters, penguin town and code: MocaCad, built with Claude

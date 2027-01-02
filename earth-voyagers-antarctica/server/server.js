@@ -1,5 +1,6 @@
 // The Earth Voyagers game server. All the rules are in shared.js, which the game runs too. This file only carries messages:
 // it opens the WebSocket, keeps the clock running 30 times a second and closes connections that are broken or misbehaving.
+import fs from 'node:fs';
 import http from 'node:http';
 import {WebSocketServer} from 'ws';
 import {performance} from 'node:perf_hooks';
@@ -11,7 +12,9 @@ const ORIGINS=(process.env.ORIGINS||'https://mocacad.github.io').split(',').map(
 const okOrigin=o=>ORIGINS.includes('*')||ORIGINS.includes(o)||/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o||'');
 const MAXPLAYERS=+(process.env.MAX_PLAYERS||120),PERADDRESS=+(process.env.PER_ADDRESS||20);
 const now=()=>performance.timeOrigin+performance.now();
-const lobby=new NETS.Lobby({log:o=>console.log(JSON.stringify({at:new Date().toISOString(),...o}))});
+// the words that are blocked, and the friendly ones for the rooms where strangers meet
+try{const w=new URL('../words/',import.meta.url);NETS.setWords(fs.readFileSync(new URL('words.bin',w)),fs.readFileSync(new URL('friendly.txt',w),'utf8'));}catch(e){console.log('no word list: only the short built-in one is used');}
+const lobby=new NETS.Lobby({pub:true,log:o=>console.log(JSON.stringify({at:new Date().toISOString(),...o}))});
 
 const web=http.createServer((q,s)=>{s.setHeader('Access-Control-Allow-Origin','*');s.setHeader('Content-Type','application/json');s.end(JSON.stringify({ok:true,game:'Earth Voyagers',v:NETS.V,...lobby.stats()}));});
 const wss=new WebSocketServer({noServer:true,maxPayload:2048,perMessageDeflate:false});
